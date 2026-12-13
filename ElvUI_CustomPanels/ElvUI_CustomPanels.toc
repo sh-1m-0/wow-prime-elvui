@@ -1,0 +1,10 @@
+## Interface: 30300
+## Author: Motherofgod, Дёма
+## Version: 1.00
+## Title: |cff1784d1E|r|cffe5e3e3lvUI|r |cff1784d1С|r|cffe5e3e3ustom|r |cff1784d1P|r|cffe5e3e3anels|r
+## Notes: Created for WoW Prime (wow-prime.ru)
+## Notes: Плагин для создания кастомных графических панелей, подложек и рамок для ElvUI
+## RequiredDeps: ElvUI
+## SavedVariables: ElvUI_CustomPanelsDB
+
+ElvUI_CustomPanels.lua

@@ -1,0 +1,12 @@
+# Archives & temporary files
+*.7z
+*.zip
+*.rar
+*.bak
+*.tmp
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini

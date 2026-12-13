@@ -1,0 +1,126 @@
+name: Build & Release WoW Prime ElvUI
+
+on:
+  push:
+    branches: ['main']
+    paths:
+      - 'ElvUI*/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Дополнительное описание изменений (необязательно)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 'elvui-release'
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install archive tools
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full zip
+
+      - name: Read version and date from ElvUI.toc
+        id: meta
+        shell: bash
+        run: |
+          VERSION=$(grep -i '^## Version:' ElvUI/ElvUI.toc | head -n1 | sed -E 's/^##[[:space:]]*Version:[[:space:]]*//I' | tr -d '\r' | xargs)
+          PRIME_DATE=$(grep -i '^## X-PrimeDate:' ElvUI/ElvUI.toc | head -n1 | sed -E 's/^##[[:space:]]*X-PrimeDate:[[:space:]]*//I' | tr -d '\r' | xargs)
+
+          if [ -z "$VERSION" ]; then
+            VERSION="9.12"
+          fi
+          if [ -z "$PRIME_DATE" ]; then
+            PRIME_DATE=$(date -u +'%d.%m.%Y')
+          fi
+
+          TAG="v${VERSION}-${PRIME_DATE}"
+          TITLE="ElvUI ${VERSION} от ${PRIME_DATE}"
+          BASE_NAME="ElvUI-${VERSION}-${PRIME_DATE}"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prime_date=${PRIME_DATE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
+          echo "base_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
+
+          echo "Detected: ${TITLE} (tag: ${TAG})"
+
+      - name: Pack .zip and .7z archives
+        shell: bash
+        run: |
+          mkdir -p dist
+          BASE_NAME="${{ steps.meta.outputs.base_name }}"
+
+          # Собираем только папки аддона ElvUI*
+          shopt -s nullglob
+          ADDON_DIRS=(ElvUI*/)
+          if [ ${#ADDON_DIRS[@]} -eq 0 ]; then
+            echo "Error: No ElvUI* directories found!"
+            exit 1
+          fi
+
+          echo "Packing directories:"
+          printf ' - %s\n' "${ADDON_DIRS[@]}"
+
+          zip -r -9 "dist/${BASE_NAME}.zip" "${ADDON_DIRS[@]}" -x '*/.DS_Store' '*/Thumbs.db'
+          7z a -t7z -mx=9 "dist/${BASE_NAME}.7z" "${ADDON_DIRS[@]}" -xr'!.DS_Store' -xr'!Thumbs.db'
+
+          ls -lh dist/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXTRA_NOTES: ${{ github.event.inputs.release_notes }}
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          TITLE="${{ steps.meta.outputs.title }}"
+          BASE_NAME="${{ steps.meta.outputs.base_name }}"
+          ZIP_FILE="dist/${BASE_NAME}.zip"
+          SEVENZ_FILE="dist/${BASE_NAME}.7z"
+
+          NOTES_FILE="dist/release_notes.md"
+          cat <<EOF > "$NOTES_FILE"
+          ## ${TITLE} (WoW Prime 3.3.5a)
+
+          ### Установка
+          1. Скачайте удобный архив ниже (\`${BASE_NAME}.zip\` или \`${BASE_NAME}.7z\`).
+          2. *(Необязательно)* Удалите старые папки \`ElvUI*\` из \`Interface\\AddOns\\\`.
+          3. Распакуйте содержимое архива прямо в папку \`Interface\\AddOns\\\`.
+          EOF
+
+          if [ -n "$EXTRA_NOTES" ]; then
+            printf '\n### Изменения\n%s\n' "$EXTRA_NOTES" >> "$NOTES_FILE"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists — updating tag and overwriting archives..."
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -f "$TAG" "$GITHUB_SHA"
+            git push origin -f "refs/tags/${TAG}"
+            gh release upload "$TAG" "$ZIP_FILE" "$SEVENZ_FILE" --clobber
+            if [ -n "$EXTRA_NOTES" ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
+            fi
+          else
+            echo "Creating new release ${TAG}..."
+            gh release create "$TAG" "$ZIP_FILE" "$SEVENZ_FILE" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              --generate-notes
+          fi

@@ -1,0 +1,20 @@
+﻿## Interface: 30300
+## Author: Bunny, Apollyon, Loaal, Crum
+## WoW Prime Adaptation: Motherofgod, Nyasha
+## Borrowed features: fxpw, Accidev
+## Version: 1.06
+## Title: |cff1784d1E|r|cffe5e3e3lvUI|r |cff1784d1E|r|cffe5e3e3nhanced|r
+## Notes: Adapted for WoW Prime (wow-prime.ru)
+## Notes: Plugin-Enhancements for |cff1784d1E|r|cffe5e3e3lvUI|r.
+## SavedVariables: EnhancedDB
+## RequiredDeps: ElvUI
+## DefaultState: Enabled
+
+Developer\Load_Developer.xml
+Libraries\Load_Libraries.xml
+Locales\Load_Locales.xml
+Media\Load_Media.xml
+ElvUI_Enhanced.lua
+Settings\Load_Settings.xml
+Modules\Load_Modules.xml
+Config\Load_Config.xml
