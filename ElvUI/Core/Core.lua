@@ -826,12 +826,20 @@ do
 	local PRIME_PREFIX = "ELVUI_PRIME_V"
 	local PRIME_DELIM = "^"
 	local PRIME_AUTHOR_CHARS = { "Слёзки", "Motherofgod" }
+	local PRIME_TRUSTED_SENDERS = {}
+	for _, authorName in ipairs(PRIME_AUTHOR_CHARS) do
+		PRIME_TRUSTED_SENDERS[authorName] = true
+	end
+	local PRIME_QUORUM_REQUIRED = 3
 	local GetTime = GetTime
+	local CalendarGetDate = CalendarGetDate
 	local ChatFrame_AddMessageEventFilter = ChatFrame_AddMessageEventFilter
 	local SendMessageWaiting
 	local SendRecieveGroupSize = 0
 	local whisperedOutdated = {}
+	local quorumVotes = {}
 	local pendingPrimePopup = nil
+	local remindScheduled = false
 	local suppressNotFoundUntil = 0
 	local authorFilterRegistered = false
 	local probedAuthorsOnLogin = false
@@ -840,6 +848,63 @@ do
 		if not sender then return nil end
 		local short = strsplit("-", sender)
 		return short or sender
+	end
+
+	local function IsPeerDateWithinServerRange(peerRev)
+		if not peerRev then return false end
+		if not CalendarGetDate then return true end
+
+		local _, curMonth, curDay, curYear = CalendarGetDate()
+		if not curYear or curYear < 2025 or not curMonth or curMonth < 1 or curMonth > 12 or not curDay or curDay < 1 or curDay > 31 then
+			return true
+		end
+
+		local maxYear, maxMonth, maxDay = curYear, curMonth, curDay
+		if time and date then
+			local ts = time({ year = curYear, month = curMonth, day = curDay, hour = 12 })
+			if ts then
+				local tomorrow = date("*t", ts + 86400)
+				if tomorrow then
+					maxYear, maxMonth, maxDay = tomorrow.year, tomorrow.month, tomorrow.day
+				end
+			end
+		else
+			maxDay = maxDay + 1
+		end
+
+		local maxAllowedRev = (maxYear * 1000000) + (maxMonth * 10000) + (maxDay * 100) + 99
+		return peerRev <= maxAllowedRev
+	end
+
+	local function CanAcceptPeerUpdate(peerRev, cleanSender)
+		if not peerRev or peerRev <= (E.primeRev or 0) or not cleanSender then
+			return false
+		end
+
+		if PRIME_TRUSTED_SENDERS[cleanSender] then
+			return true
+		end
+
+		if not IsPeerDateWithinServerRange(peerRev) then
+			return false
+		end
+
+		local votes = quorumVotes[peerRev]
+		if not votes then
+			votes = {}
+			quorumVotes[peerRev] = votes
+		end
+		votes[cleanSender] = true
+
+		local count = 0
+		for _ in pairs(votes) do
+			count = count + 1
+			if count >= PRIME_QUORUM_REQUIRED then
+				return true
+			end
+		end
+
+		return false
 	end
 
 	local function FilterOfflineAuthorProbe(_, _, msg)
@@ -886,7 +951,6 @@ do
 
 		E:RefreshPrimeHeader()
 
-		if E.global and (E.global.primeSnoozedRev or 0) >= peerRev then return end
 		if E.recievedOutOfDateMessage and (E.primeNotifiedRev or 0) >= peerRev then return end
 
 		E.recievedOutOfDateMessage = true
@@ -895,7 +959,14 @@ do
 		local localInfo = E.primeDate
 			and format("|cffff4444%s от %s|r", E.version or "9.12", E.primeDate)
 			or format("|cffff4444%s|r", E.version or "9.12")
-		E:Print(format("Доступна новая сборка |cff99ff33%s|r |cffffffffот|r |cff99ff33%s|r |cffffffff(у вас:|r %s|cffffffff).|r Обновите аддон через лаунчер WoW Prime!", E.version or "9.12", peerDate, localInfo))
+		local chatMsg = format("Доступна новая версия |cff99ff33%s|r |cffffffffот|r |cff99ff33%s|r |cffffffff(у вас:|r %s|cffffffff).|r Обновления выходят на GitHub: https://github.com/sh-1m-0/wow-prime-elvui — также можно обновиться через лаунчер WoW Prime.", E.version or "9.12", peerDate, localInfo)
+		if Chat and Chat.Initialized and Chat.FindURL then
+			local _, linkedMsg = Chat:FindURL("CHAT_MSG_DUMMY", chatMsg)
+			if linkedMsg then
+				chatMsg = linkedMsg
+			end
+		end
+		E:Print(chatMsg)
 
 		local payload = {
 			rev = peerRev,
@@ -908,6 +979,19 @@ do
 		else
 			E:StaticPopup_Show("ELVUI_UPDATE_AVAILABLE", nil, nil, payload)
 		end
+	end
+
+	function E:SchedulePrimeReminder(rev, newDate)
+		if remindScheduled or not rev or rev <= (E.primeRev or 0) then return end
+		remindScheduled = true
+		E:Delay(1800, function()
+			remindScheduled = false
+			if E.isPrimeOutdated and (E.primeRev or 0) < rev then
+				E.recievedOutOfDateMessage = nil
+				E.primeNotifiedRev = 0
+				TriggerPrimeUpdateAlert(rev, newDate)
+			end
+		end)
 	end
 
 	function E:ProbePrimeAuthors()
@@ -1010,7 +1094,9 @@ do
 				}
 
 				if peerRev > (E.primeRev or 0) then
-					TriggerPrimeUpdateAlert(peerRev, peerDate)
+					if CanAcceptPeerUpdate(peerRev, cleanSender) then
+						TriggerPrimeUpdateAlert(peerRev, peerDate)
+					end
 				elseif op ~= "REQ" and peerRev < (E.primeRev or 0) and E.primeDate then
 					-- Отвечаем устаревшему клиенту один раз шепотом, чтобы он узнал про обновление
 					if not whisperedOutdated[cleanSender] then
@@ -1079,15 +1165,17 @@ do
 			E.isPrimeOutdated = false
 			E.recievedOutOfDateMessage = nil
 			E.primeNotifiedRev = 0
+			remindScheduled = false
+			twipe(quorumVotes)
 			E:RefreshPrimeHeader()
-			E:Print("Сброшен статус устаревшей версии и игнор уведомлений.")
+			E:Print("Сброшен статус устаревшей версии.")
 		elseif cmd == "check" then
 			E:SendMessage("REQ")
 			local datePart = E.primeDate and (" от "..E.primeDate) or " (X-PrimeDate не задан)"
-			E:Print(format("Запрос версий отправлен в группу/гильдию и авторам (ваша сборка: %s%s).", E.version or "9.12", datePart))
+			E:Print(format("Запрос версий отправлен в группу/гильдию и авторам (ваша версия: %s%s).", E.version or "9.12", datePart))
 		else
 			local datePart = E.primeDate and (" от "..E.primeDate) or " (X-PrimeDate не задан)"
-			E:Print(format("Сборка: %s%s. Команды: /primever check, /primever test, /primever reset", E.version or "9.12", datePart))
+			E:Print(format("Версия: %s%s. Команды: /primever check, /primever test, /primever reset", E.version or "9.12", datePart))
 		end
 	end
 end
@@ -1528,7 +1616,8 @@ function E:Initialize()
 	self.db = self.data.profile
 	self.global = self.data.global
 
-	-- Восстанавливаем статус устаревшей версии или сбрасываем его после обновления в лаунчере
+	-- Очищаем устаревший флаг от старых сборок и восстанавливаем статус версии
+	self.global.primeSnoozedRev = nil
 	if self.global.primeLatestRev and self.global.primeLatestRev > self.primeRev and self.global.primeLatestDate then
 		self.primeLatestRev = self.global.primeLatestRev
 		self.primeLatestDate = self.global.primeLatestDate

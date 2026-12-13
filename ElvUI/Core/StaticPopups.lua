@@ -44,34 +44,88 @@ E.PopupDialogs.ELVUI_UPDATED_WHILE_RUNNING = {
 }
 
 E.PopupDialogs.ELVUI_UPDATE_AVAILABLE = {
-	text = "Доступна новая сборка адаптации ElvUI для WoW Prime.\nПожалуйста, закройте игру и обновите модификацию через лаунчер WoW Prime.",
+	text = "Доступна новая версия ElvUI!\nОбновите аддон через лаунчер WoW Prime или скачайте на GitHub:\n|cff1784d1https://github.com/sh-1m-0/wow-prime-elvui|r",
 	OnShow = function(self, data)
-		if type(data) == "table" and data.newDate then
-			local textWidget = _G[self:GetName().."Text"]
-			if textWidget then
-				local verStr = E.version or "9.12"
-				local localDateStr = data.localDate or E.primeDate
-				local localInfo = localDateStr
-					and format("|cffff4444%s|r |cffffffffот|r |cffff4444%s|r", verStr, localDateStr)
-					or format("|cffff4444%s|r", verStr)
-				textWidget:SetText(format(
-					"%s — Доступна новая сборка для WoW Prime!\n\nВаша сборка: %s\nНовая сборка: |cff99ff33%s|r |cffffffffот|r |cff99ff33%s|r\n\nЗакройте игру и обновите аддон через лаунчер WoW Prime.",
-					E.title or "|cff1784d1E|r|cffe5e3e3lvUI|r",
-					localInfo,
-					verStr,
-					data.newDate
-				))
-				E:StaticPopup_Resize(self, self.which)
+		local url = "https://github.com/sh-1m-0/wow-prime-elvui"
+		local textWidget = _G[self:GetName().."Text"]
+
+		local function BuildUpdateText(linkColor)
+			local verStr = E.version or "9.12"
+			local localDateStr = (type(data) == "table" and data.localDate) or E.primeDate
+			local localInfo = localDateStr
+				and format("|cffff4444%s|r |cffffffffот|r |cffff4444%s|r", verStr, localDateStr)
+				or format("|cffff4444%s|r", verStr)
+			local newDateStr = (type(data) == "table" and data.newDate) or (E.primeLatestDate or "?")
+			return format(
+				"%s — Доступна новая версия!\n\nВаша версия: %s\nНовая версия: |cff99ff33%s|r |cffffffffот|r |cff99ff33%s|r\n\nОбновите аддон через лаунчер WoW Prime\nили скачайте на GitHub:\n%s%s|r",
+				E.title or "|cff1784d1E|r|cffe5e3e3lvUI|r",
+				localInfo,
+				verStr,
+				newDateStr,
+				linkColor or "|cff1784d1",
+				url
+			)
+		end
+
+		if textWidget then
+			textWidget:SetText(BuildUpdateText("|cff1784d1"))
+			E:StaticPopup_Resize(self, self.which)
+
+			if not self.primeLinkButton then
+				local btn = CreateFrame("Button", nil, self)
+				btn:EnableMouse(true)
+				btn:RegisterForClicks("AnyUp")
+				self.primeLinkButton = btn
 			end
+
+			local btn = self.primeLinkButton
+			btn:ClearAllPoints()
+			btn:Point("BOTTOM", textWidget, "BOTTOM", 0, -2)
+			btn:Size(310, 32)
+			btn:SetFrameLevel(self:GetFrameLevel() + 5)
+			btn:SetScript("OnEnter", function(b)
+				textWidget:SetText(BuildUpdateText("|cff4fb3ff"))
+				if _G.GameTooltip then
+					_G.GameTooltip:SetOwner(b, "ANCHOR_TOP")
+					_G.GameTooltip:SetText("Нажмите, чтобы скопировать ссылку GitHub", 1, 1, 1)
+					_G.GameTooltip:Show()
+				end
+			end)
+			btn:SetScript("OnLeave", function()
+				textWidget:SetText(BuildUpdateText("|cff1784d1"))
+				if _G.GameTooltip then
+					_G.GameTooltip:Hide()
+				end
+			end)
+			btn:SetScript("OnClick", function()
+				PlaySound("igMainMenuOptionCheckBoxOn")
+				local ebPopup = E:StaticPopup_Show("ELVUI_EDITBOX", nil, nil, url)
+				if ebPopup and ebPopup.editBox then
+					ebPopup.editBox:SetFocus()
+					ebPopup.editBox:HighlightText()
+				end
+			end)
+			btn:Show()
+		end
+	end,
+	OnHide = function(self)
+		if self.primeLinkButton then
+			if _G.GameTooltip and _G.GameTooltip:IsOwned(self.primeLinkButton) then
+				_G.GameTooltip:Hide()
+			end
+			self.primeLinkButton:Hide()
+			self.primeLinkButton:SetScript("OnEnter", nil)
+			self.primeLinkButton:SetScript("OnLeave", nil)
+			self.primeLinkButton:SetScript("OnClick", nil)
 		end
 	end,
 	hideOnEscape = 1,
 	button1 = OKAY,
-	button2 = "Не напоминать",
+	button2 = "Напомнить позже",
 	OnAccept = E.noop,
 	OnCancel = function(self, data)
-		if type(data) == "table" and data.rev and E.global then
-			E.global.primeSnoozedRev = data.rev
+		if type(data) == "table" and data.rev and E.SchedulePrimeReminder then
+			E:SchedulePrimeReminder(data.rev, data.newDate)
 		end
 	end,
 	showAlert = 1,
@@ -83,10 +137,11 @@ E.PopupDialogs.ELVUI_EDITBOX = {
 	text = E.title,
 	button1 = OKAY,
 	hasEditBox = 1,
+	editBoxWidth = 370,
 	OnShow = function(self, data)
 		self.editBox:SetAutoFocus(false)
 		self.editBox.width = self.editBox:GetWidth()
-		self.editBox:Width(280)
+		self.editBox:Width(370)
 		self.editBox:AddHistoryLine("text")
 		self.editBox.temptxt = data
 		self.editBox:SetText(data)

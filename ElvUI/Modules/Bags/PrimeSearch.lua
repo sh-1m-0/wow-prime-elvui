@@ -110,7 +110,7 @@ local TIER_OPTIONS = {
 	{ key = "epic",      label = "Эпический",    color = { 0.64, 0.21, 0.93 } },
 	{ key = "legendary", label = "Легендарный",  color = { 1.00, 0.50, 0.00 } },
 	{ key = "titanic",   label = "Титанический", color = { 0.22, 0.74, 0.97 } },
-	{ key = "none",      label = "Без префикса", color = { 0.65, 0.67, 0.71 } },
+	{ key = "none",      label = "Без ковки", color = { 0.65, 0.67, 0.71 } },
 }
 
 local ABSORB_OPTIONS = {
@@ -1250,7 +1250,7 @@ function B:CreatePrimeFilterMenu()
 	local title = menu:CreateFontString(nil, "OVERLAY")
 	title:FontTemplate(nil, 12, "OUTLINE")
 	title:Point("TOPLEFT", 10, -9)
-	title:SetText("Фильтры поиска WoW Prime")
+	title:SetText("Фильтры поиска")
 	title:SetTextColor(0.95, 0.95, 0.95)
 
 	local closeBtn = CreateFrame("Button", nil, menu)
@@ -1281,7 +1281,7 @@ function B:CreatePrimeFilterMenu()
 	local tierHeader = menu:CreateFontString(nil, "OVERLAY")
 	tierHeader:FontTemplate(nil, 11)
 	tierHeader:Point("TOPLEFT", 10, -34)
-	tierHeader:SetText("Префикс предмета")
+	tierHeader:SetText("Ковка предмета")
 	tierHeader:SetTextColor(0.62, 0.65, 0.70)
 
 	menu.tierChecks = {}
@@ -1335,7 +1335,7 @@ function B:CreatePrimeFilterMenu()
 	local statHeader = menu:CreateFontString(nil, "OVERLAY")
 	statHeader:FontTemplate(nil, 11)
 	statHeader:Point("TOPLEFT", 184, -34)
-	statHeader:SetText("Характеристики (статы)")
+	statHeader:SetText("Характеристики")
 	statHeader:SetTextColor(0.62, 0.65, 0.70)
 
 	menu.statChecks = {}
@@ -1375,7 +1375,7 @@ function B:CreatePrimeFilterMenu()
 		for k, cb in pairs(self.statChecks) do
 			cb:SetChecked(f.stats[k] and true or false)
 		end
-		self.modeBtn.text:SetText(f.matchAllStats and "Статы: ВСЕ (И)" or "Статы: ЛЮБОЙ (ИЛИ)")
+		self.modeBtn.text:SetText(f.matchAllStats and "Характеристики: ВСЕ (И)" or "Характеристики: ЛЮБОЙ (ИЛИ)")
 	end
 
 	menu:SetScript("OnShow", function(self)
@@ -1432,8 +1432,8 @@ function B:AttachPrimeFilterButton(editBox)
 	btn:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT", 0, 4)
 		GameTooltip:ClearLines()
-		GameTooltip:AddLine("Фильтры поиска WoW Prime", 1, 1, 1)
-		GameTooltip:AddLine("ЛКМ — открыть выбор статов, префиксов и поглощения", 0.7, 0.85, 1)
+		GameTooltip:AddLine("Фильтры поиска", 1, 1, 1)
+		GameTooltip:AddLine("ЛКМ — открыть выбор статов, ковки и процента поглощения", 0.7, 0.85, 1)
 		GameTooltip:AddLine("ПКМ — сбросить все фильтры", 0.7, 0.7, 0.7)
 		GameTooltip:Show()
 	end)
