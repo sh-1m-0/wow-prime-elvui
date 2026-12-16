@@ -12,6 +12,7 @@ local hooksecurefunc = hooksecurefunc
 
 local MICRO_BUTTONS = {
 	"CharacterMicroButton",
+	"PrimeProfessionsMicroButton",
 	"SpellbookMicroButton",
 	"TalentMicroButton",
 	"AchievementMicroButton",
@@ -31,7 +32,253 @@ local MICRO_BUTTONS = {
 local OPTIONAL_MICRO = {
 	ArtifactMicroButton = true,
 	PearkMicroButton = true,
+	PrimeProfessionsMicroButton = true,
 }
+
+local PRIME_ART_PATH = "Interface\\AddOns\\PrimeMicroMenu\\Art\\UI\\"
+local HAS_PRIME_MICRO_ART = (type(_G.GetAddOnInfo) == "function" and _G.GetAddOnInfo("PrimeMicroMenu") ~= nil)
+
+-- Координаты иконок в атласе PrimeMicroMenu\Art\UI\MicroMenu.blp (512x512)
+local PRIME_MICRO_GLYPHS = {
+	SpellbookMicroButton        = {359, 348, 42, 50},
+	TalentMicroButton           = {143, 347, 46, 54},
+	AchievementMicroButton      = {353,  40, 42, 54},
+	QuestLogMicroButton         = {136,  40, 27, 54},
+	GuildMicroButton            = {140, 271, 40, 54},
+	LFDMicroButton              = {357, 193, 49, 49},
+	EncounterJournalMicroButton = {138, 117, 43, 54},
+	HelpMicroButton             = {140, 193, 38, 53},
+}
+
+local function EnsureProfessionsMicroButton()
+	if not HAS_PRIME_MICRO_ART then return nil end
+	if _G.PrimeProfessionsMicroButton then return _G.PrimeProfessionsMicroButton end
+	if not ElvUI_MicroBar then return nil end
+
+	local b = CreateFrame("Button", "PrimeProfessionsMicroButton", ElvUI_MicroBar)
+	b:SetNormalTexture("Interface\\Buttons\\UI-MicroButtonCharacter-Up")
+	b:SetPushedTexture("Interface\\Buttons\\UI-MicroButtonCharacter-Down")
+	b:SetHighlightTexture("Interface\\Buttons\\UI-MicroButton-Hilight")
+
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetDrawLayer("OVERLAY")
+	b.icon:SetTexture("Interface\\Icons\\Trade_BlackSmithing")
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(_G.PROFESSIONS or (GetLocale() == "ruRU" and "Профессии" or "Professions"))
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	b:SetScript("OnClick", function()
+		if InCombatLockdown() then return end
+		if _G.PrimeHub and _G.PrimeHub.ToggleProfessions and _G.PrimeHub.ToggleProfessions() then return end
+		if _G.SpellBookFrame and not _G.SpellBookFrame:IsShown() then
+			ToggleSpellBook(_G.BOOKTYPE_SPELL)
+		end
+		if _G.SpellBookFrameTabButton2 and _G.SpellBookFrameTabButton2:IsShown() then
+			_G.SpellBookFrameTabButton2:Click()
+		end
+	end)
+	b:HookScript("OnMouseDown", function(self)
+		if self.icon then self.icon:SetVertexColor(0.65, 0.65, 0.65) end
+	end)
+	b:HookScript("OnMouseUp", function(self)
+		if self.icon then self.icon:SetVertexColor(1, 1, 1) end
+	end)
+	b:Show()
+	return b
+end
+
+local function SyncPrimeMarkState(btn)
+	if not btn or not btn.elvPrimeMark then return end
+	local enabled = btn:IsEnabled()
+	local locked = not enabled or enabled == 0
+	btn.elvPrimeMark:SetDesaturated(locked)
+	btn.elvPrimeMark:SetAlpha(locked and 0.55 or 1)
+end
+
+local function ApplyPrimeMicroIcon(button)
+	if not HAS_PRIME_MICRO_ART or not button then return false end
+	local name = button.GetName and button:GetName()
+	if not name then return false end
+
+	local bw = button:GetWidth() or 20
+	local bh = button:GetHeight() or 28
+	local innerW = math.max(4, bw - 4)
+	local innerH = math.max(4, bh - 4)
+	local side = math.max(4, math.min(innerW, innerH))
+
+	local glyph = PRIME_MICRO_GLYPHS[name]
+	if glyph then
+		local scale = math.min(innerW / glyph[3], innerH / glyph[4])
+		local drawW = math.max(4, math.floor(glyph[3] * scale + 0.5))
+		local drawH = math.max(4, math.floor(glyph[4] * scale + 0.5))
+		local u1 = (glyph[1] - glyph[3] / 2) / 512
+		local u2 = (glyph[1] + glyph[3] / 2) / 512
+		local v1 = (glyph[2] - glyph[4] / 2) / 512
+		local v2 = (glyph[2] + glyph[4] / 2) / 512
+
+		local states = {
+			{ button:GetNormalTexture(),   0,  false },
+			{ button:GetPushedTexture(),  -1,  false },
+			{ button:GetDisabledTexture(), 0,  true  },
+		}
+		for idx = 1, #states do
+			local tex = states[idx][1]
+			local offY = states[idx][2]
+			local isDis = states[idx][3]
+			if tex then
+				tex:SetTexture(PRIME_ART_PATH.."MicroMenu")
+				tex:SetTexCoord(u1, u2, v1, v2)
+				tex:ClearAllPoints()
+				tex:SetSize(drawW, drawH)
+				tex:SetPoint("CENTER", button, "CENTER", 0, offY)
+				tex:SetDrawLayer("ARTWORK", 2)
+				if name == "GuildMicroButton" then
+					tex:SetVertexColor(1, 0.79, 0.43)
+				else
+					tex:SetVertexColor(1, 1, 1)
+				end
+				if isDis then
+					tex:SetDesaturated(true)
+					tex:SetAlpha(0.45)
+				else
+					tex:SetDesaturated(false)
+					tex:SetAlpha(1)
+				end
+			end
+		end
+
+		if name == "GuildMicroButton" and _G.GuildMicroButtonTabard then
+			_G.GuildMicroButtonTabard:Hide()
+		end
+		return true
+	end
+
+	if name == "ArtifactMicroButton" or name == "PearkMicroButton" then
+		local norm = button:GetNormalTexture()
+		local pushed = button:GetPushedTexture()
+		local disabled = button:GetDisabledTexture()
+		if norm then norm:SetAlpha(0) end
+		if pushed then pushed:SetAlpha(0) end
+		if disabled then disabled:SetAlpha(0) end
+
+		if not button.elvPrimeMark then
+			local t = button:CreateTexture(nil, "ARTWORK")
+			t:SetTexture(PRIME_ART_PATH.."PrimeLens")
+			local u = (name == "ArtifactMicroButton") and 0 or 0.5
+			t:SetTexCoord(u, u + 0.5, 0.75, 1)
+			button.elvPrimeMark = t
+			hooksecurefunc(button, "Enable", SyncPrimeMarkState)
+			hooksecurefunc(button, "Disable", SyncPrimeMarkState)
+			button:HookScript("OnMouseDown", function(self)
+				if self.elvPrimeMark then self.elvPrimeMark:SetVertexColor(0.65, 0.65, 0.65) end
+			end)
+			button:HookScript("OnMouseUp", function(self)
+				if self.elvPrimeMark then self.elvPrimeMark:SetVertexColor(1, 1, 1) end
+			end)
+		end
+
+		button.elvPrimeMark:ClearAllPoints()
+		button.elvPrimeMark:SetSize(side, side)
+		button.elvPrimeMark:SetPoint("CENTER", button, "CENTER", 0, 0)
+		button.elvPrimeMark:SetDrawLayer("ARTWORK", 2)
+		button.elvPrimeMark:Show()
+		SyncPrimeMarkState(button)
+		return true
+	end
+
+	if name == "PrimeProfessionsMicroButton" then
+		local norm = button:GetNormalTexture()
+		local pushed = button:GetPushedTexture()
+		local disabled = button:GetDisabledTexture()
+		if norm then norm:SetAlpha(0) end
+		if pushed then pushed:SetAlpha(0) end
+		if disabled then disabled:SetAlpha(0) end
+
+		if button.icon then
+			button.icon:SetTexture("Interface\\Icons\\Trade_BlackSmithing")
+			button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			button.icon:ClearAllPoints()
+			if button.backdrop then
+				button.icon:SetInside(button.backdrop)
+			else
+				button.icon:SetSize(side, side)
+				button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+			end
+			button.icon:SetDrawLayer("ARTWORK", 2)
+			button.icon:Show()
+		end
+		return true
+	end
+
+	if name == "MainMenuMicroButton" then
+		local norm = button:GetNormalTexture()
+		local pushed = button:GetPushedTexture()
+		local disabled = button:GetDisabledTexture()
+		if norm then norm:SetAlpha(0) end
+		if pushed then pushed:SetAlpha(0) end
+		if disabled then disabled:SetAlpha(0) end
+
+		if not button.elvPrimeCog then
+			local t = button:CreateTexture(nil, "ARTWORK")
+			t:SetTexture(PRIME_ART_PATH.."PrimeCog")
+			button.elvPrimeCog = t
+			button:HookScript("OnMouseDown", function(self)
+				if self.elvPrimeCog then self.elvPrimeCog:SetVertexColor(0.65, 0.65, 0.65) end
+			end)
+			button:HookScript("OnMouseUp", function(self)
+				if self.elvPrimeCog then self.elvPrimeCog:SetVertexColor(1, 1, 1) end
+			end)
+		end
+
+		local cogSide = math.max(4, math.floor(side * 1.05 + 0.5))
+		button.elvPrimeCog:ClearAllPoints()
+		button.elvPrimeCog:SetSize(cogSide, cogSide)
+		button.elvPrimeCog:SetPoint("CENTER", button, "CENTER", 0, 0)
+		button.elvPrimeCog:SetDrawLayer("ARTWORK", 2)
+		button.elvPrimeCog:SetAlpha(1)
+		button.elvPrimeCog:Show()
+
+		if _G.MainMenuBarPerformanceBar then
+			_G.MainMenuBarPerformanceBar:SetAlpha(0)
+			_G.MainMenuBarPerformanceBar:Hide()
+		end
+		return true
+	end
+
+	if name == "StoreMicroButton" or name == "TransmogrifyMicroButton" then
+		local states = {
+			{ button:GetNormalTexture(),   0 },
+			{ button:GetPushedTexture(),  -1 },
+			{ button:GetDisabledTexture(), 0 },
+		}
+		for idx = 1, #states do
+			local tex = states[idx][1]
+			local offY = states[idx][2]
+			if tex then
+				tex:SetTexCoord(0.183, 0.817, 0.505, 0.879)
+				tex:ClearAllPoints()
+				tex:SetSize(side, side)
+				tex:SetPoint("CENTER", button, "CENTER", 0, offY)
+				tex:SetDrawLayer("ARTWORK", 2)
+				tex:SetAlpha(1)
+			end
+		end
+		if name == "StoreMicroButton" and button.Spinner then
+			button.Spinner:ClearAllPoints()
+			button.Spinner:SetSize(side, side)
+			button.Spinner:SetPoint("CENTER", button, "CENTER", 0, 0)
+		end
+		return true
+	end
+
+	return false
+end
 
 local function MicroUsable(name, b)
 	if not b then return false end
@@ -112,34 +359,96 @@ end
 local function FixPVPButton()
 	if not PVPMicroButton then return end
 
-	local norm = PVPMicroButton:GetNormalTexture()
-	if norm then
-		norm:SetTexture([[Interface\Buttons\UI-MicroButton-PVP-Up]])
-		norm:ClearAllPoints()
-		if PVPMicroButton.backdrop then
-			norm:SetInside(PVPMicroButton.backdrop)
-		else
-			norm:SetInside(PVPMicroButton)
-		end
-		norm:SetTexCoord(0.17, 0.87, 0.5, 0.908)
-		norm:SetDrawLayer("ARTWORK", 1)
-		norm:SetAlpha(1)
-		norm:Show()
-	end
+	local bw = PVPMicroButton:GetWidth() or 20
+	local bh = PVPMicroButton:GetHeight() or 28
+	local side = math.max(4, math.min(bw - 2, bh - 4))
 
-	local pushed = PVPMicroButton:GetPushedTexture()
-	if pushed then
-		pushed:SetTexture([[Interface\Buttons\UI-MicroButton-PVP-Down]])
-		pushed:ClearAllPoints()
-		if PVPMicroButton.backdrop then
-			pushed:SetInside(PVPMicroButton.backdrop)
+	if HAS_PRIME_MICRO_ART then
+		local crest = PVPMicroButton.texture or _G.PVPMicroButtonTexture
+		if PVPMicroButton.mmtexSetup then
+			-- Серверная иконка PvP на Normal/Pushed текстурах (как в PrimeMicroMenu)
+			local states = {
+				{ PVPMicroButton:GetNormalTexture(),   0 },
+				{ PVPMicroButton:GetPushedTexture(),  -1 },
+				{ PVPMicroButton:GetDisabledTexture(), 0 },
+			}
+			for idx = 1, #states do
+				local tex = states[idx][1]
+				local offY = states[idx][2]
+				if tex then
+					tex:SetTexCoord(0.183, 0.817, 0.505, 0.879)
+					tex:ClearAllPoints()
+					tex:SetSize(side, side)
+					tex:SetPoint("CENTER", PVPMicroButton, "CENTER", 0, offY)
+					tex:SetDrawLayer("ARTWORK", 2)
+					tex:SetAlpha(1)
+				end
+			end
+			if crest then
+				crest:Hide()
+			end
 		else
-			pushed:SetInside(PVPMicroButton)
+			-- Классический герб фракции на PVPMicroButtonTexture (с гарантированной загрузкой текстуры)
+			local norm = PVPMicroButton:GetNormalTexture()
+			local pushed = PVPMicroButton:GetPushedTexture()
+			local disabled = PVPMicroButton:GetDisabledTexture()
+			if norm then norm:SetAlpha(0) end
+			if pushed then pushed:SetAlpha(0) end
+			if disabled then disabled:SetAlpha(0) end
+
+			if not crest then
+				if not PVPMicroButton.elvPvpCrest then
+					PVPMicroButton.elvPvpCrest = PVPMicroButton:CreateTexture(nil, "OVERLAY")
+				end
+				crest = PVPMicroButton.elvPvpCrest
+			end
+
+			local faction = _G.UnitFactionGroup and _G.UnitFactionGroup("player")
+			local wantedTex = "Interface\\TargetingFrame\\UI-PVP-" .. ((faction == "Alliance" or faction == "Horde") and faction or "FFA")
+			if not crest:GetTexture() then
+				crest:SetTexture(wantedTex)
+			end
+			if crest.SetParent then
+				crest:SetParent(PVPMicroButton)
+			end
+			crest:ClearAllPoints()
+			crest:SetSize(side, side)
+			crest:SetPoint("CENTER", PVPMicroButton, "CENTER", 0, 0)
+			crest:SetTexCoord(0.03, 0.64, 0.03, 0.64)
+			crest:SetDrawLayer("OVERLAY", 2)
+			crest:SetAlpha(1)
+			crest:Show()
 		end
-		pushed:SetTexCoord(0.17, 0.87, 0.5, 0.908)
-		pushed:SetDrawLayer("ARTWORK", 1)
-		pushed:SetAlpha(1)
-		pushed:Show()
+	else
+		local norm = PVPMicroButton:GetNormalTexture()
+		if norm then
+			norm:SetTexture([[Interface\Buttons\UI-MicroButton-PVP-Up]])
+			norm:ClearAllPoints()
+			if PVPMicroButton.backdrop then
+				norm:SetInside(PVPMicroButton.backdrop)
+			else
+				norm:SetInside(PVPMicroButton)
+			end
+			norm:SetTexCoord(0.17, 0.87, 0.5, 0.908)
+			norm:SetDrawLayer("ARTWORK", 1)
+			norm:SetAlpha(1)
+			norm:Show()
+		end
+
+		local pushed = PVPMicroButton:GetPushedTexture()
+		if pushed then
+			pushed:SetTexture([[Interface\Buttons\UI-MicroButton-PVP-Down]])
+			pushed:ClearAllPoints()
+			if PVPMicroButton.backdrop then
+				pushed:SetInside(PVPMicroButton.backdrop)
+			else
+				pushed:SetInside(PVPMicroButton)
+			end
+			pushed:SetTexCoord(0.17, 0.87, 0.5, 0.908)
+			pushed:SetDrawLayer("ARTWORK", 1)
+			pushed:SetAlpha(1)
+			pushed:Show()
+		end
 	end
 
 	if PVPMicroButton:GetParent() ~= ElvUI_MicroBar then
@@ -158,6 +467,10 @@ local function FixGuildButton()
 
 	if GuildMicroButtonTabard then
 		GuildMicroButtonTabard:Hide()
+	end
+
+	if ApplyPrimeMicroIcon(GuildMicroButton) then
+		return
 	end
 
 	local norm = GuildMicroButton:GetNormalTexture()
@@ -192,6 +505,10 @@ end
 local function FixMainMenu()
 	local btn = _G.MainMenuMicroButton
 	if not btn then return end
+
+	if ApplyPrimeMicroIcon(btn) then
+		return
+	end
 
 	local norm = btn:GetNormalTexture()
 	if norm then
@@ -244,6 +561,16 @@ local function FixMainMenu()
 	end
 end
 
+local function RefreshAllPrimeIcons()
+	if not HAS_PRIME_MICRO_ART then return end
+	for i = 1, #MICRO_BUTTONS do
+		local b = _G[MICRO_BUTTONS[i]]
+		if b then
+			ApplyPrimeMicroIcon(b)
+		end
+	end
+end
+
 function AB:HandleMicroButton(button)
 	if not button then return end
 
@@ -291,21 +618,23 @@ function AB:HandleMicroButton(button)
 
 	button:Show()
 
-	local normal = button:GetNormalTexture()
-	local pushed = button:GetPushedTexture()
-	local disabled = button:GetDisabledTexture()
+	if not ApplyPrimeMicroIcon(button) then
+		local normal = button:GetNormalTexture()
+		local pushed = button:GetPushedTexture()
+		local disabled = button:GetDisabledTexture()
 
-	local function skin(tex)
-		if not tex then return end
-		tex:SetTexCoord(0.17, 0.87, 0.5, 0.908)
-		if button.backdrop then
-			tex:SetInside(button.backdrop)
+		local function skin(tex)
+			if not tex then return end
+			tex:SetTexCoord(0.17, 0.87, 0.5, 0.908)
+			if button.backdrop then
+				tex:SetInside(button.backdrop)
+			end
 		end
-	end
 
-	skin(normal)
-	skin(pushed)
-	skin(disabled)
+		skin(normal)
+		skin(pushed)
+		skin(disabled)
+	end
 
 	if button == CharacterMicroButton then
 		FixCharacterPortrait()
@@ -320,6 +649,8 @@ end
 
 function AB:UpdateMicroButtonsParent()
 	if not ElvUI_MicroBar then return end
+
+	EnsureProfessionsMicroButton()
 
 	for i = 1, #MICRO_BUTTONS do
 		local name = MICRO_BUTTONS[i]
@@ -345,6 +676,7 @@ function AB:UpdateMicroButtonsParent()
 	FixPVPButton()
 	FixGuildButton()
 	FixMainMenu()
+	RefreshAllPrimeIcons()
 
 	self:UpdateMicroPositionDimensions()
 end
@@ -399,6 +731,7 @@ function AB:MicroBar_OnUpdate(elapsed)
 	FixPVPButton()
 	FixGuildButton()
 	FixMainMenu()
+	RefreshAllPrimeIcons()
 
 	local needsReparent = false
 	for i = 1, #MICRO_BUTTONS do
@@ -489,6 +822,7 @@ function AB:UpdateMicroPositionDimensions()
 	FixPVPButton()
 	FixGuildButton()
 	FixMainMenu()
+	RefreshAllPrimeIcons()
 
 	if AB.db.microbar.mouseover and not ElvUI_MicroBar:IsMouseOver() then
 		ElvUI_MicroBar:SetAlpha(0)
@@ -544,11 +878,14 @@ function AB:SetupMicroBar()
 	microBar.visibility:SetScript("OnShow", function() microBar:Show() end)
 	microBar.visibility:SetScript("OnHide", function() microBar:Hide() end)
 
+	EnsureProfessionsMicroButton()
+
 	for i = 1, #MICRO_BUTTONS do
 		local name = MICRO_BUTTONS[i]
 		local btn = _G[name]
-		if btn and not OPTIONAL_MICRO[name] then
+		if btn and (not OPTIONAL_MICRO[name] or name == "PrimeProfessionsMicroButton") then
 			pcall(self.HandleMicroButton, self, btn)
+			btn._elv_taken = true
 			btn:SetParent(ElvUI_MicroBar)
 		end
 	end
@@ -557,12 +894,28 @@ function AB:SetupMicroBar()
 	FixPVPButton()
 	FixGuildButton()
 	FixMainMenu()
+	RefreshAllPrimeIcons()
 
 	if _G.MainMenuMicroButton_SetNormal then
 		pcall(hooksecurefunc, "MainMenuMicroButton_SetNormal", FixMainMenu)
 	end
 	if _G.MainMenuMicroButton_SetPushed then
 		pcall(hooksecurefunc, "MainMenuMicroButton_SetPushed", FixMainMenu)
+	end
+	if _G.PVPMicroButton_SetNormal then
+		pcall(hooksecurefunc, "PVPMicroButton_SetNormal", FixPVPButton)
+	end
+	if _G.PVPMicroButton_SetPushed then
+		pcall(hooksecurefunc, "PVPMicroButton_SetPushed", FixPVPButton)
+	end
+	if _G.CharacterMicroButton_SetNormal then
+		pcall(hooksecurefunc, "CharacterMicroButton_SetNormal", FixCharacterPortrait)
+	end
+	if _G.CharacterMicroButton_SetPushed then
+		pcall(hooksecurefunc, "CharacterMicroButton_SetPushed", FixCharacterPortrait)
+	end
+	if _G.WowPrime_MicroButtonRow_Relayout then
+		pcall(self.SecureHook, self, "WowPrime_MicroButtonRow_Relayout", "UpdateMicroButtonsParent")
 	end
 
 	if _G.VehicleMenuBar_MoveMicroButtons then

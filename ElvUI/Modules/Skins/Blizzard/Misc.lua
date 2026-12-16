@@ -5,6 +5,7 @@ local S = E:GetModule("Skins")
 local _G = _G
 local type = type
 local unpack = unpack
+local abs = math.abs
 
 S:AddCallback("Skin_Misc", function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.misc then return end
@@ -25,6 +26,28 @@ S:AddCallback("Skin_Misc", function()
 	end
 
 	local handledButtons = {}
+	local desiredMenuHeight = nil
+
+	local function SetGameMenuHeight(height)
+		if not height or height <= 0 then return end
+		desiredMenuHeight = height
+		GameMenuFrame.ElvUI_SettingHeight = true
+		GameMenuFrame:SetHeight(height)
+		GameMenuFrame.ElvUI_SettingHeight = nil
+	end
+
+	-- Блокируем сторонние попытки изменить высоту GameMenuFrame (PrimeMicroMenu, PrimeUI_Core, Blizzard) в том же кадре без визуального скачка
+	if not GameMenuFrame.ElvUI_HookedSetHeight then
+		GameMenuFrame.ElvUI_HookedSetHeight = true
+		hooksecurefunc(GameMenuFrame, "SetHeight", function(self, height)
+			if self.ElvUI_SettingHeight or not desiredMenuHeight then return end
+			if not height or abs(height - desiredMenuHeight) > 0.01 then
+				self.ElvUI_SettingHeight = true
+				self:SetHeight(desiredMenuHeight)
+				self.ElvUI_SettingHeight = nil
+			end
+		end)
+	end
 
 	local function GetFeedbackButton()
 		return _G.GameMenuButtonFeedback or _G.GameMenuButtonFeedbeck
@@ -34,8 +57,16 @@ S:AddCallback("Skin_Misc", function()
 		return _G.GameMenuButtonAddons or _G.GameMenuButtonAddOns
 	end
 
+	local function GetPrimeWindowsButton()
+		return _G.GameMenuButtonPrimeWindows
+	end
+
+	local function GetPrimeUIButton()
+		return _G.GameMenuButtonPrimeUI
+	end
+
 	local function GetVoiceChatButton()
-		local btn = _G.GameMenuButtonVoiceChat or _G.GameMenuButtonVoiceChatUI or _G.GameMenuButtonVoice or _G.GameMenuButtonVoiceOptions or _G.GameMenuButtonVoiceChatOptions or _G.GameMenuButtonVoiceChatOption or _G.GameMenuFrameVoiceChat
+		local btn = _G.GameMenuButtonPrimeVoice or _G.GameMenuButtonVoiceChat or _G.GameMenuButtonVoiceChatUI or _G.GameMenuButtonVoice or _G.GameMenuButtonVoiceOptions or _G.GameMenuButtonVoiceChatOptions or _G.GameMenuButtonVoiceChatOption or _G.GameMenuFrameVoiceChat
 		if btn then return btn end
 
 		if GameMenuFrame then
@@ -74,11 +105,10 @@ S:AddCallback("Skin_Misc", function()
 			if not handledButtons[button] then
 				button.isSkinned = nil
 				S:HandleButton(button, true)
+				if not button.backdrop then
+					button:SetTemplate(nil, true)
+				end
 				handledButtons[button] = true
-			end
-
-			if not button.backdrop then
-				button:SetTemplate(nil, true)
 			end
 
 			if button == GetVoiceChatButton() and not button.ElvUI_HookedSetPoint then
@@ -88,7 +118,21 @@ S:AddCallback("Skin_Misc", function()
 					if (relTo == _G.GameMenuButtonSoundOptions or relTo == "GameMenuButtonSoundOptions") then
 						self.ElvUI_PreventLoop = true
 						self:ClearAllPoints()
-						self:SetPoint("TOP", _G.GameMenuButtonSoundOptions, "BOTTOM", 0, -1)
+						self:Point("TOP", _G.GameMenuButtonSoundOptions, "BOTTOM", 0, -1)
+						self.ElvUI_PreventLoop = nil
+					end
+				end)
+			elseif button == GetPrimeUIButton() and not button.ElvUI_HookedSetPoint then
+				button.ElvUI_HookedSetPoint = true
+				hooksecurefunc(button, "SetPoint", function(self, point, relTo, relPoint, x, y)
+					if self.ElvUI_PreventLoop then return end
+					local primeWindowsButton = GetPrimeWindowsButton()
+					local anchorButton = (primeWindowsButton and primeWindowsButton:IsShown() and primeWindowsButton) or _G.GameMenuButtonUIOptions
+					local scaledY = E:Scale(-1)
+					if anchorButton and (relTo ~= anchorButton or point ~= "TOP" or relPoint ~= "BOTTOM" or not y or abs(y - scaledY) > 0.01) then
+						self.ElvUI_PreventLoop = true
+						self:ClearAllPoints()
+						self:Point("TOP", anchorButton, "BOTTOM", 0, -1)
 						self.ElvUI_PreventLoop = nil
 					end
 				end)
@@ -104,27 +148,73 @@ S:AddCallback("Skin_Misc", function()
 
 		KillBlizzardAddonsButton()
 
+		local blizzardAddonsButton = GetBlizzardAddonsButton()
 		local voiceButton = GetVoiceChatButton()
+		local primeWindowsButton = GetPrimeWindowsButton()
+		local primeUIButton = GetPrimeUIButton()
 
-		-- Формируем полный список кнопок в точном порядке для WoW Prime
-		local menuButtons = {
-			_G.GameMenuButtonHelp,
-			feedbackButton,
+		local menuButtons = {}
+		local knownButtons = {}
 
-			_G.GameMenuButtonOptions,
-			_G.GameMenuButtonSoundOptions,
-			voiceButton, -- ВСТАВЛЯЕМ ГОЛОСОВОЙ ЧАТ СТРОГО ПОСЛЕ КНОПКИ "ЗВУК"
-			_G.GameMenuButtonUIOptions,
-			_G.GameMenuButtonKeybindings,
-			_G.GameMenuButtonMacros,
-			_G.ElvUI_AddonListButton,
+		if blizzardAddonsButton then
+			knownButtons[blizzardAddonsButton] = true
+		end
 
-			_G.ElvUI_MenuButton,
+		local function AddMenuButton(btn)
+			if btn and not knownButtons[btn] then
+				knownButtons[btn] = true
+				menuButtons[#menuButtons + 1] = btn
+			end
+		end
 
-			_G.GameMenuButtonLogout,
-			_G.GameMenuButtonQuit,
-			_G.GameMenuButtonContinue,
-		}
+		-- Резервируем нижние кнопки, чтобы авто-поиск сторонних кнопок не вставлял их раньше времени
+		local bottom1 = _G.ElvUI_MenuButton
+		local bottom2 = _G.GameMenuButtonLogout
+		local bottom3 = _G.GameMenuButtonQuit
+		local bottom4 = _G.GameMenuButtonContinue
+		local reservedBottom = {}
+		if bottom1 then reservedBottom[bottom1] = true end
+		if bottom2 then reservedBottom[bottom2] = true end
+		if bottom3 then reservedBottom[bottom3] = true end
+		if bottom4 then reservedBottom[bottom4] = true end
+
+		-- Формируем полный список кнопок в точном порядке для WoW Prime (без nil-дыр для Lua 5.1)
+		AddMenuButton(_G.GameMenuButtonHelp)
+		AddMenuButton(feedbackButton)
+
+		AddMenuButton(_G.GameMenuButtonOptions)
+		AddMenuButton(_G.GameMenuButtonSoundOptions)
+		AddMenuButton(voiceButton) -- ВСТАВЛЯЕМ ГОЛОСОВОЙ ЧАТ СТРОГО ПОСЛЕ КНОПКИ "ЗВУК"
+		AddMenuButton(_G.GameMenuButtonUIOptions)
+		AddMenuButton(primeWindowsButton) -- Кнопка "Окна Prime" (PrimeMicroMenu)
+		AddMenuButton(primeUIButton) -- Кнопка "PrimeUI" (PrimeUI_Core)
+		AddMenuButton(_G.GameMenuButtonKeybindings)
+		AddMenuButton(_G.GameMenuButtonMacros)
+		AddMenuButton(_G.GameMenuButtonRatings)
+		AddMenuButton(_G.ElvUI_AddonListButton)
+
+		-- Автоматически подхватываем любые новые/сторонние кнопки GameMenuFrame, чтобы они не накладывались и имели скин ElvUI
+		if GameMenuFrame then
+			local numChildren = select("#", GameMenuFrame:GetChildren())
+			for i = 1, numChildren do
+				local child = select(i, GameMenuFrame:GetChildren())
+				if child and not knownButtons[child] and not reservedBottom[child] and child:IsObjectType("Button") and child:IsShown() then
+					local width = child:GetWidth()
+					if width and width >= 100 then
+						AddMenuButton(child)
+					end
+				end
+			end
+		end
+
+		AddMenuButton(bottom1)
+		AddMenuButton(bottom2)
+		AddMenuButton(bottom3)
+		AddMenuButton(bottom4)
+
+		local refButton = _G.GameMenuButtonOptions or _G.GameMenuButtonLogout or _G.GameMenuButtonContinue
+		local refWidth = refButton and refButton:GetWidth()
+		local refHeight = refButton and refButton:GetHeight()
 
 		local lastButton = nil
 		local visibleCount = 0
@@ -136,7 +226,12 @@ S:AddCallback("Skin_Misc", function()
 			if button and button:IsShown() then
 				SkinGameMenuButton(button)
 
+				if refWidth and refHeight and refWidth > 0 and refHeight > 0 then
+					button:SetSize(refWidth, refHeight)
+				end
+
 				button:SetParent(GameMenuFrame)
+				button.ElvUI_PreventLoop = true
 				button:ClearAllPoints() -- Принудительно сбрасываем старые координаты WoW Prime!
 
 				if not lastButton then
@@ -146,15 +241,16 @@ S:AddCallback("Skin_Misc", function()
 					local offsetY = -1
 
 					-- Дополнительный разделительный отступ перед группами кнопок
-					if lastButton == feedbackButton and button == _G.GameMenuButtonOptions then
+					if feedbackButton and lastButton == feedbackButton and button == _G.GameMenuButtonOptions then
 						offsetY = -12
-					elseif lastButton == _G.ElvUI_MenuButton and button == _G.GameMenuButtonLogout then
+					elseif button == _G.GameMenuButtonLogout then
 						offsetY = -12
 					end
 
 					button:Point("TOP", lastButton, "BOTTOM", 0, offsetY)
 					totalHeight = totalHeight + button:GetHeight() - offsetY
 				end
+				button.ElvUI_PreventLoop = nil
 
 				lastButton = button
 				visibleCount = visibleCount + 1
@@ -163,7 +259,7 @@ S:AddCallback("Skin_Misc", function()
 
 		-- Автоматически расширяем высотную рамку GameMenuFrame под все кнопки
 		if visibleCount > 0 then
-			GameMenuFrame:SetHeight(totalHeight)
+			SetGameMenuHeight(totalHeight)
 		end
 	end
 
@@ -176,8 +272,45 @@ S:AddCallback("Skin_Misc", function()
 			if voiceButton and voiceButton:IsShown() and (relTo == _G.GameMenuButtonSoundOptions or relTo == "GameMenuButtonSoundOptions") then
 				self.ElvUI_PreventLoop = true
 				self:ClearAllPoints()
-				self:SetPoint("TOP", voiceButton, "BOTTOM", 0, -1)
+				self:Point("TOP", voiceButton, "BOTTOM", 0, -1)
 				self.ElvUI_PreventLoop = nil
+			end
+		end)
+	end
+
+	-- Защита от стандартной функции Blizzard и PrimeMicroMenu для "Назначение клавиш"
+	if _G.GameMenuButtonKeybindings and not _G.GameMenuButtonKeybindings.ElvUI_HookedSetPoint then
+		_G.GameMenuButtonKeybindings.ElvUI_HookedSetPoint = true
+		hooksecurefunc(_G.GameMenuButtonKeybindings, "SetPoint", function(self, point, relTo, relPoint, x, y)
+			if self.ElvUI_PreventLoop then return end
+			local primeUIButton = GetPrimeUIButton()
+			local primeWindowsButton = GetPrimeWindowsButton()
+			local anchorButton = (primeUIButton and primeUIButton:IsShown() and primeUIButton)
+				or (primeWindowsButton and primeWindowsButton:IsShown() and primeWindowsButton)
+			local scaledY = E:Scale(-1)
+			if anchorButton and (relTo ~= anchorButton or point ~= "TOP" or relPoint ~= "BOTTOM" or not y or abs(y - scaledY) > 0.01) then
+				self.ElvUI_PreventLoop = true
+				self:ClearAllPoints()
+				self:Point("TOP", anchorButton, "BOTTOM", 0, -1)
+				self.ElvUI_PreventLoop = nil
+			end
+		end)
+	end
+
+	-- Защита от ElvUI_Enhanced / Init.lua, которые на OnShow сдвигают "Выход из мира" поверх кнопки ElvUI или с другим отступом
+	if _G.GameMenuButtonLogout and not _G.GameMenuButtonLogout.ElvUI_HookedSetPoint then
+		_G.GameMenuButtonLogout.ElvUI_HookedSetPoint = true
+		hooksecurefunc(_G.GameMenuButtonLogout, "SetPoint", function(self, point, relTo, relPoint, x, y)
+			if self.ElvUI_PreventLoop then return end
+			local elvButton = _G.ElvUI_MenuButton
+			local scaledY = E:Scale(-12)
+			if elvButton and elvButton:IsShown() then
+				if relTo ~= elvButton or point ~= "TOP" or relPoint ~= "BOTTOM" or not y or abs(y - scaledY) > 0.01 then
+					self.ElvUI_PreventLoop = true
+					self:ClearAllPoints()
+					self:Point("TOP", elvButton, "BOTTOM", 0, -12)
+					self.ElvUI_PreventLoop = nil
+				end
 			end
 		end)
 	end

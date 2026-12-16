@@ -5,6 +5,7 @@ local _G = _G
 local ipairs = ipairs
 local unpack = unpack
 local math_max = math.max
+local math_abs = math.abs
 local floor = math.floor
 
 local function SafeHandleTab(tab)
@@ -109,18 +110,180 @@ local function LoadSkin()
 		_G.PlayerTitleFrameButton:Size(16)
 		_G.PlayerTitleFrameButton:Point("TOPRIGHT", _G.PlayerTitleFrameRight, "TOPRIGHT", -18, -16)
 	end
-	if _G.PlayerTitlePickerFrame then
-		_G.PlayerTitlePickerFrame:StripTextures()
-		_G.PlayerTitlePickerFrame:CreateBackdrop("Transparent")
-		_G.PlayerTitlePickerFrame.backdrop:Point("TOPLEFT", 6, -10)
-		_G.PlayerTitlePickerFrame.backdrop:Point("BOTTOMRIGHT", -13, 6)
-		_G.PlayerTitlePickerFrame.backdrop:SetFrameLevel(_G.PlayerTitlePickerFrame:GetFrameLevel())
+
+	local function SkinTitlesPane()
+		local picker = _G.PlayerTitlePickerFrame
+		local scroll = _G.PlayerTitlePickerScrollFrame or _G.PaperDollTitlesPane
+		local host = picker or scroll
+		if not host then return end
+
+		if picker and not picker.__elvTitlesStripped then
+			picker:StripTextures(true)
+			picker.__elvTitlesStripped = true
+		end
+		if scroll and scroll ~= picker and not scroll.__elvTitlesStripped then
+			scroll:StripTextures(true)
+			scroll.__elvTitlesStripped = true
+		end
+
+		if not host.backdrop and host.CreateBackdrop then
+			host:CreateBackdrop("Default")
+		end
+
+		local bd = host.backdrop
+		if bd then
+			local target = scroll or host
+			bd:ClearAllPoints()
+			bd:SetPoint("TOPLEFT", target, "TOPLEFT", -4, 4)
+			if _G.CharacterFrame and _G.CharacterFrame:IsShown() then
+				bd:SetPoint("BOTTOMRIGHT", _G.CharacterFrame, "BOTTOMRIGHT", -10, 10)
+			else
+				bd:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 18, -4)
+			end
+			bd:SetBackdropColor(0.06, 0.06, 0.06, 0.72)
+			local lvl = math_max(((scroll and scroll:GetFrameLevel()) or (host:GetFrameLevel()) or 2) - 1, 0)
+			bd:SetFrameLevel(lvl)
+		end
+
+		local sb = (scroll and (scroll.scrollBar or scroll.ScrollBar))
+			or _G.PlayerTitlePickerScrollFrameScrollBar
+			or _G.PaperDollTitlesPaneScrollBar
+		if sb and S.HandleScrollBar and not sb.__elvTitlesSkinned then
+			S:HandleScrollBar(sb)
+			sb.__elvTitlesSkinned = true
+		end
+		if sb and bd then
+			sb:ClearAllPoints()
+			sb:SetPoint("TOPRIGHT", bd, "TOPRIGHT", -3, -18)
+			sb:SetPoint("BOTTOMRIGHT", bd, "BOTTOMRIGHT", -3, 18)
+		end
+
+		local buttons = scroll and scroll.buttons
+		if buttons then
+			local target = scroll or host
+			local paneW
+			if _G.CharacterFrame and _G.CharacterFrame:GetRight() and target and target:GetLeft() then
+				paneW = (_G.CharacterFrame:GetRight() - 10) - (target:GetLeft() - 4)
+			elseif bd and bd:GetWidth() and bd:GetWidth() > 60 then
+				paneW = bd:GetWidth()
+			end
+			local btnW
+			if paneW and paneW > 60 then
+				local sbPad = (sb and sb:IsShown()) and 22 or 8
+				btnW = floor(paneW - sbPad)
+			end
+			for _, button in ipairs(buttons) do
+				if button then
+					if btnW and btnW > 60 then
+						button:SetWidth(btnW)
+					end
+					if not button.__elvTitleBtnSkinned then
+						if button.text and button.text.FontTemplate then
+							button.text:FontTemplate(nil, 11)
+						end
+						if S.HandleButtonHighlight then
+							S:HandleButtonHighlight(button)
+						end
+						button.__elvTitleBtnSkinned = true
+					end
+					if button.text and btnW and btnW > 60 then
+						button.text:SetWidth(btnW - 26)
+					end
+				end
+			end
+		end
 	end
 
-	if _G.PlayerTitlePickerScrollFrame and _G.PlayerTitlePickerScrollFrame.buttons then
-		for _, button in ipairs(_G.PlayerTitlePickerScrollFrame.buttons) do
-			if button.text and button.text.FontTemplate then button.text:FontTemplate() end
-			if S.HandleButtonHighlight then S:HandleButtonHighlight(button) end
+	local titlesDefer = CreateFrame("Frame")
+	titlesDefer:Hide()
+	titlesDefer:SetScript("OnUpdate", function(self)
+		self:Hide()
+		SkinTitlesPane()
+	end)
+	local function ScheduleTitlesPane()
+		SkinTitlesPane()
+		titlesDefer:Show()
+	end
+
+	SkinTitlesPane()
+	if _G.PlayerTitlePickerFrame and _G.PlayerTitlePickerFrame.HookScript then
+		_G.PlayerTitlePickerFrame:HookScript("OnShow", ScheduleTitlesPane)
+	end
+	if _G.PlayerTitlePickerScrollFrame and _G.PlayerTitlePickerScrollFrame.HookScript then
+		_G.PlayerTitlePickerScrollFrame:HookScript("OnShow", ScheduleTitlesPane)
+	end
+	if _G.PaperDollTitlesPane and _G.PaperDollTitlesPane.HookScript then
+		_G.PaperDollTitlesPane:HookScript("OnShow", ScheduleTitlesPane)
+	end
+	if type(_G.PlayerTitlePickerFrame_UpdateTitles) == "function" then
+		hooksecurefunc("PlayerTitlePickerFrame_UpdateTitles", ScheduleTitlesPane)
+	end
+	if type(_G.PaperDollTitlesPane_Update) == "function" then
+		hooksecurefunc("PaperDollTitlesPane_Update", ScheduleTitlesPane)
+	end
+	if type(_G.PaperDollTitlesPane_UpdateScrollFrame) == "function" then
+		hooksecurefunc("PaperDollTitlesPane_UpdateScrollFrame", ScheduleTitlesPane)
+	end
+
+	-- Фикс наслаивания Equipment Flyout (выбор экипировки по Alt / стрелке слота) поверх слотов персонажа без изменения размеров/текстур
+	local function FixEquipmentFlyout()
+		local flyout = _G.PaperDollFrameItemFlyout or _G.EquipmentFlyoutFrame
+		if not flyout then return end
+
+		local baseLevel = 50
+		if _G.PaperDollFrame and _G.PaperDollFrame.GetFrameLevel then
+			local fl = (_G.PaperDollFrame:GetFrameLevel() or 1) + 40
+			if fl > baseLevel then baseLevel = fl end
+		end
+
+		flyout:SetFrameStrata("DIALOG")
+		flyout:SetFrameLevel(baseLevel)
+
+		local btnFrame = flyout.buttonFrame
+			or _G.PaperDollFrameItemFlyoutButtons
+			or _G.EquipmentFlyoutFrameButtons
+		if btnFrame then
+			btnFrame:SetFrameStrata("DIALOG")
+			btnFrame:SetFrameLevel(baseLevel + 1)
+		end
+
+		local function raiseFlyoutButton(btn)
+			if not btn then return end
+			btn:SetFrameStrata("DIALOG")
+			btn:SetFrameLevel(baseLevel + 4)
+		end
+
+		if flyout.buttons then
+			for i = 1, #flyout.buttons do
+				raiseFlyoutButton(flyout.buttons[i])
+			end
+		end
+		for i = 1, 40 do
+			local b1 = _G["PaperDollFrameItemFlyoutButton"..i]
+			if b1 then raiseFlyoutButton(b1) end
+			local b2 = _G["EquipmentFlyoutFrameButton"..i]
+			if b2 then raiseFlyoutButton(b2) end
+			if not b1 and not b2 and i > 12 then break end
+		end
+	end
+
+	FixEquipmentFlyout()
+	if _G.PaperDollFrameItemFlyout and _G.PaperDollFrameItemFlyout.HookScript then
+		_G.PaperDollFrameItemFlyout:HookScript("OnShow", FixEquipmentFlyout)
+	end
+	if _G.EquipmentFlyoutFrame and _G.EquipmentFlyoutFrame.HookScript then
+		_G.EquipmentFlyoutFrame:HookScript("OnShow", FixEquipmentFlyout)
+	end
+	for _, fnName in ipairs({
+		"PaperDollFrameItemFlyout_Show",
+		"PaperDollFrameItemFlyout_DisplayButton",
+		"EquipmentFlyout_Show",
+		"EquipmentFlyout_UpdateItems",
+		"EquipmentFlyout_DisplayButton",
+		"EquipmentFlyout_CreateButton",
+	}) do
+		if type(_G[fnName]) == "function" then
+			hooksecurefunc(fnName, FixEquipmentFlyout)
 		end
 	end
 
@@ -586,42 +749,154 @@ if _G.CharacterFrame_ShowSubFrame then
 end
 if C_Timer and C_Timer.After then C_Timer.After(0, ClearReputationBackground) else ClearReputationBackground() end
 
+local function SkinSkillCollapseButton(btn)
+    if not btn or btn.__EUI_collapseSkinned then return end
+    if S and S.HandleCollapseExpandButton then
+        S:HandleCollapseExpandButton(btn, "+")
+    else
+        local nt = btn.GetNormalTexture and btn:GetNormalTexture()
+        local ht = btn.GetHighlightTexture and btn:GetHighlightTexture()
+        if nt then nt:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        if ht then ht:SetTexture(nil) end
+    end
+    local fs = btn.GetFontString and btn:GetFontString()
+    if fs and fs.FontTemplate then
+        fs:FontTemplate(nil, 12, "OUTLINE")
+        fs:SetTextColor(1, 0.82, 0)
+    end
+    btn.__EUI_collapseSkinned = true
+end
+
 local function SkinSkillRow(i)
-    local name   = _G["SkillName"..i]
-    local btn    = _G["SkillExpandButton"..i]
     local rank   = _G["SkillRankFrame"..i]
     local border = _G["SkillRankFrame"..i.."Border"]
+    local bg     = _G["SkillRankFrame"..i.."Background"]
+    local fill   = _G["SkillRankFrame"..i.."FillBar"]
+    local sName  = (rank and rank.__elvSkillName) or _G["SkillRankFrame"..i.."SkillName"]
+    local sRank  = (rank and rank.__elvSkillRank) or _G["SkillRankFrame"..i.."SkillRank"]
+    local hdr    = _G["SkillTypeLabel"..i]
 
-    if not name or name.__EUI_skinned then return end
-
-    if btn then
-        if S and S.HandleCollapseExpandButton then
-            S:HandleCollapseExpandButton(btn, "+")
-        else
-            if btn.SetNormalTexture then btn:SetNormalTexture(nil) end
-            if btn.SetPushedTexture then btn:SetPushedTexture(nil) end
-            if btn.SetHighlightTexture then btn:SetHighlightTexture(nil) end
-        end
+    if hdr then
+        SkinSkillCollapseButton(hdr)
     end
 
     if rank then
-        if rank.StripTextures then rank:StripTextures(true) end
-        if border then border:Hide() end
-        if rank.SetStatusBarTexture and E and E.media and E.media.normTex then
-            rank:SetStatusBarTexture(E.media.normTex)
+        if not sName or not sRank then
+            local found = {}
+            for _, host in ipairs({ rank, border }) do
+                if host and host.GetNumRegions then
+                    for r = 1, host:GetNumRegions() do
+                        local reg = select(r, host:GetRegions())
+                        if reg and reg.IsObjectType and reg:IsObjectType("FontString") then
+                            found[#found + 1] = reg
+                        end
+                    end
+                end
+            end
+            for _, fs in ipairs(found) do
+                local txt = fs.GetText and fs:GetText() or ""
+                if not sRank and txt:find("%d+/%d+") then
+                    sRank = fs
+                elseif not sName and fs ~= sRank then
+                    sName = fs
+                end
+            end
+            if not sName and found[1] then sName = found[1] end
+            if not sRank and found[2] then sRank = found[2] end
         end
-        rank:SetHeight(12)
-        if not rank.backdrop then
-            rank:CreateBackdrop("Default", true)
-            rank.backdrop:SetFrameLevel(rank:GetFrameLevel() - 1)
+        if sName then rank.__elvSkillName = sName end
+        if sRank then rank.__elvSkillRank = sRank end
+
+        if not rank.__EUI_skinned then
+            if bg then
+                bg:SetTexture(nil)
+                bg:SetAlpha(0)
+                bg:Hide()
+            end
+            if fill and E and E.media and E.media.normTex then
+                fill:SetTexture(E.media.normTex)
+            end
+            if rank.SetStatusBarTexture and E and E.media and E.media.normTex then
+                rank:SetStatusBarTexture(E.media.normTex)
+            end
+            local sbTex = rank.GetStatusBarTexture and rank:GetStatusBarTexture()
+            if sbTex and sbTex.SetDrawLayer then
+                sbTex:SetDrawLayer("ARTWORK")
+            end
+            if not rank.backdrop and rank.CreateBackdrop then
+                rank:CreateBackdrop("Default")
+            end
+            if rank.backdrop then
+                rank.backdrop:ClearAllPoints()
+                rank.backdrop:SetPoint("TOPLEFT", rank, "TOPLEFT", -1, 0)
+                rank.backdrop:SetPoint("BOTTOMRIGHT", rank, "BOTTOMRIGHT", 1, 0)
+                rank.backdrop:SetBackdropColor(0.06, 0.06, 0.06, 0.85)
+                rank.backdrop:SetFrameLevel(math_max((rank:GetFrameLevel() or 2) - 1, 0))
+            end
+
+            if border then
+                if border.StripTextures then border:StripTextures(true) end
+                if border.GetNormalTexture then
+                    local nt = border:GetNormalTexture()
+                    if nt then nt:SetTexture(nil); nt:SetAlpha(0) end
+                end
+                local ht = border.GetHighlightTexture and border:GetHighlightTexture()
+                if ht then
+                    ht:SetTexture(1, 1, 1, 0.14)
+                    ht:ClearAllPoints()
+                    ht:SetAllPoints(rank)
+                elseif border.SetHighlightTexture then
+                    local hl = border:CreateTexture(nil, "HIGHLIGHT")
+                    hl:SetTexture(1, 1, 1, 0.14)
+                    hl:SetAllPoints(rank)
+                    border:SetHighlightTexture(hl)
+                end
+                border:SetHitRectInsets(0, 0, 0, 0)
+            end
+
+            if sName then
+                if sName.FontTemplate then sName:FontTemplate(nil, 11, "OUTLINE") end
+                if sName.SetDrawLayer then sName:SetDrawLayer("OVERLAY") end
+            end
+            if sRank then
+                if sRank.FontTemplate then sRank:FontTemplate(nil, 11, "OUTLINE") end
+                if sRank.SetDrawLayer then sRank:SetDrawLayer("OVERLAY") end
+            end
+
+            rank.__EUI_skinned = true
+        end
+
+        if bg then
+            bg:SetAlpha(0)
+            bg:Hide()
+        end
+
+        if border then
+            border:ClearAllPoints()
+            border:SetAllPoints(rank)
+            border:SetHitRectInsets(0, 0, 0, 0)
+            border:SetFrameLevel((rank:GetFrameLevel() or 2) + 2)
+        end
+        if sName then
+            sName:SetJustifyH("LEFT")
+            sName:ClearAllPoints()
+            sName:SetPoint("LEFT", rank, "LEFT", 6, 0)
+            sName:SetPoint("RIGHT", rank, "RIGHT", -60, 0)
+        end
+        if sRank then
+            sRank:SetWidth(0)
+            sRank:SetJustifyH("RIGHT")
+            sRank:ClearAllPoints()
+            sRank:SetPoint("RIGHT", rank, "RIGHT", -6, 0)
         end
     end
-
-    name.__EUI_skinned = true
 end
 
 local function SkinSkills()
     if _G.SkillFrame then _G.SkillFrame:StripTextures(true) end
+    if _G.SkillFrameExpandButtonFrame and _G.SkillFrameExpandButtonFrame.StripTextures then
+        _G.SkillFrameExpandButtonFrame:StripTextures(true)
+    end
     if _G.CharacterFrameInset then
         _G.CharacterFrameInset:StripTextures(true)
         _G.CharacterFrameInset:SetAlpha(0)
@@ -632,47 +907,125 @@ local function SkinSkills()
         if list.StripTextures then list:StripTextures(true) end
         local sb = list.ScrollBar or _G.SkillListScrollFrameScrollBar
         if sb and S and S.HandleScrollBar then
-            S:HandleScrollBar(sb)
+            if not sb.__EUI_skillSB then
+                S:HandleScrollBar(sb)
+                sb.__EUI_skillSB = true
+            end
             sb:ClearAllPoints()
             sb:SetPoint("TOPLEFT",  list, "TOPRIGHT",  1, -14)
             sb:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 1,  15)
         end
     end
 
-    if _G.SkillDetailScrollFrame and _G.SkillDetailScrollFrame.StripTextures then
-        _G.SkillDetailScrollFrame:StripTextures(true)
-    end
-    local dSB = _G.SkillDetailScrollFrame and (_G.SkillDetailScrollFrame.ScrollBar or _G.SkillDetailScrollFrameScrollBar)
-    if dSB and S and S.HandleScrollBar then
-        S:HandleScrollBar(dSB)
+    local detailSF = _G.SkillDetailScrollFrame
+    if detailSF then
+        if detailSF.StripTextures then detailSF:StripTextures(true) end
+        local dSB = detailSF.ScrollBar or _G.SkillDetailScrollFrameScrollBar
+        if dSB then
+            if S and S.HandleScrollBar and not dSB.__EUI_skillDSB then
+                S:HandleScrollBar(dSB)
+                dSB.__EUI_skillDSB = true
+                if hooksecurefunc and type(dSB.SetMinMaxValues) == "function" then
+                    hooksecurefunc(dSB, "SetMinMaxValues", function(self, _, maxV)
+                        if not maxV or maxV <= 0 then
+                            self:Hide()
+                        else
+                            self:Show()
+                        end
+                    end)
+                end
+            end
+            detailSF.scrollBarHideable = 1
+            dSB:ClearAllPoints()
+            dSB:SetPoint("TOPLEFT", detailSF, "TOPRIGHT", 1, -14)
+            dSB:SetPoint("BOTTOMLEFT", detailSF, "BOTTOMRIGHT", 1, 15)
+            local _, dMax = dSB:GetMinMaxValues()
+            if not dMax or dMax <= 0 then
+                dSB:Hide()
+            else
+                dSB:Show()
+            end
+        end
     end
 
-    local detailBar = _G.SkillDetailStatusBar or _G.SkillRankFrame
+    local detailBar = _G.SkillDetailStatusBar
     local detailBorder = _G.SkillDetailStatusBarBorder
+    local detailBg = _G.SkillDetailStatusBarBackground
     if detailBar then
-        if detailBar.StripTextures then detailBar:StripTextures(true) end
-        if detailBorder then detailBorder:Hide() end
-        if detailBar.SetStatusBarTexture and E and E.media and E.media.normTex then
-            detailBar:SetStatusBarTexture(E.media.normTex)
+        if not detailBar.__EUI_skinned then
+            if detailBorder then
+                if detailBorder.StripTextures then detailBorder:StripTextures(true) end
+                detailBorder:Hide()
+            end
+            if detailBg then
+                detailBg:SetTexture(nil)
+                detailBg:SetAlpha(0)
+                detailBg:Hide()
+            end
+            if detailBar.SetStatusBarTexture and E and E.media and E.media.normTex then
+                detailBar:SetStatusBarTexture(E.media.normTex)
+            end
+            local dTex = detailBar.GetStatusBarTexture and detailBar:GetStatusBarTexture()
+            if dTex and dTex.SetDrawLayer then
+                dTex:SetDrawLayer("ARTWORK")
+            end
+            if not detailBar.backdrop and detailBar.CreateBackdrop then
+                detailBar:CreateBackdrop("Default")
+            end
+            if detailBar.backdrop then
+                detailBar.backdrop:ClearAllPoints()
+                detailBar.backdrop:SetPoint("TOPLEFT", detailBar, "TOPLEFT", -1, 1)
+                detailBar.backdrop:SetPoint("BOTTOMRIGHT", detailBar, "BOTTOMRIGHT", 1, -1)
+                detailBar.backdrop:SetBackdropColor(0.06, 0.06, 0.06, 0.85)
+                detailBar.backdrop:SetFrameLevel(math_max((detailBar:GetFrameLevel() or 2) - 1, 0))
+            end
+            if _G.SkillDetailStatusBarSkillName then
+                if _G.SkillDetailStatusBarSkillName.FontTemplate then
+                    _G.SkillDetailStatusBarSkillName:FontTemplate(nil, 11, "OUTLINE")
+                end
+                if _G.SkillDetailStatusBarSkillName.SetDrawLayer then
+                    _G.SkillDetailStatusBarSkillName:SetDrawLayer("OVERLAY")
+                end
+            end
+            if _G.SkillDetailStatusBarSkillRank then
+                if _G.SkillDetailStatusBarSkillRank.FontTemplate then
+                    _G.SkillDetailStatusBarSkillRank:FontTemplate(nil, 11, "OUTLINE")
+                end
+                if _G.SkillDetailStatusBarSkillRank.SetDrawLayer then
+                    _G.SkillDetailStatusBarSkillRank:SetDrawLayer("OVERLAY")
+                end
+            end
+            detailBar.__EUI_skinned = true
         end
-        detailBar:SetHeight(12)
-        if not detailBar.backdrop then
-            detailBar:CreateBackdrop("Default", true)
-            detailBar.backdrop:SetFrameLevel(detailBar:GetFrameLevel() - 1)
+        if detailBg then
+            detailBg:SetAlpha(0)
+            detailBg:Hide()
         end
+        if _G.SkillDetailStatusBarSkillRank then
+            _G.SkillDetailStatusBarSkillRank:SetWidth(0)
+            _G.SkillDetailStatusBarSkillRank:SetJustifyH("RIGHT")
+            _G.SkillDetailStatusBarSkillRank:ClearAllPoints()
+            _G.SkillDetailStatusBarSkillRank:SetPoint("RIGHT", detailBar, "RIGHT", -6, 0)
+        end
+    end
+
+    if _G.SkillDetailDescriptionText and _G.SkillDetailDescriptionText.FontTemplate then
+        _G.SkillDetailDescriptionText:FontTemplate(nil, 11)
+        _G.SkillDetailDescriptionText:SetTextColor(0.85, 0.85, 0.85)
+    end
+    if _G.SkillDetailCostText and _G.SkillDetailCostText.FontTemplate then
+        _G.SkillDetailCostText:FontTemplate(nil, 11)
     end
 
     if _G.SkillFrameCollapseAllButton then
-        if S and S.HandleCollapseExpandButton then
-            S:HandleCollapseExpandButton(_G.SkillFrameCollapseAllButton, "+")
-        else
-            _G.SkillFrameCollapseAllButton:SetNormalTexture(nil)
-            _G.SkillFrameCollapseAllButton:SetPushedTexture(nil)
-            _G.SkillFrameCollapseAllButton:SetHighlightTexture(nil)
-        end
+        SkinSkillCollapseButton(_G.SkillFrameCollapseAllButton)
     end
     if _G.SkillFrameFilterCheckButton and S and S.HandleCheckBox then
         S:HandleCheckBox(_G.SkillFrameFilterCheckButton)
+    end
+    if _G.SkillFrameCancelButton and S and S.HandleButton and not _G.SkillFrameCancelButton.__EUI_skinned then
+        S:HandleButton(_G.SkillFrameCancelButton)
+        _G.SkillFrameCancelButton.__EUI_skinned = true
     end
 
     local NUM = _G.SKILLS_TO_DISPLAY or 12
@@ -693,6 +1046,12 @@ if _G.CharacterFrame_ShowSubFrame then
     hooksecurefunc("CharacterFrame_ShowSubFrame", function(name)
         if name == "SkillFrame" then SkinSkills() end
     end)
+end
+if type(_G.SkillFrame_UpdateSkills) == "function" then
+    hooksecurefunc("SkillFrame_UpdateSkills", SkinSkills)
+end
+if type(_G.SkillFrame_SetSelection) == "function" then
+    hooksecurefunc("SkillFrame_SetSelection", SkinSkills)
 end
 if C_Timer and C_Timer.After then C_Timer.After(0, function() if _G.SkillFrame and _G.SkillFrame:IsShown() then SkinSkills() end end) end
 
@@ -1073,6 +1432,566 @@ end)
 				HideAutoAbsorbIfCharacterOnly()
 			end
 		end)
+	end
+
+	-- Растягиваем узкие вкладки CharacterFrame (Репутация, Навыки, Валюта, Бонусы) ровно до правого края кнопки «Бонусы»
+	do
+		local baseNarrowW = nil
+
+		local function GetTabsSpanWidth()
+			local cf = _G.CharacterFrame
+			if not cf then return nil end
+			local left = cf:GetLeft()
+			if not left then return nil end
+			local maxRight = nil
+			local maxTabs = (_G.CHARACTERFRAME_SUBFRAMES and #_G.CHARACTERFRAME_SUBFRAMES) or 6
+			if maxTabs < 6 then maxTabs = 6 end
+			for i = 1, maxTabs do
+				local tab = _G["CharacterFrameTab"..i]
+				if tab and tab:IsShown() then
+					local r = (tab.backdrop and tab.backdrop:GetRight()) or tab:GetRight()
+					if r and (not maxRight or r > maxRight) then
+						maxRight = r
+					end
+				end
+			end
+			if maxRight and maxRight > left then
+				return floor(maxRight - left + 0.5)
+			end
+			return nil
+		end
+
+		local function WidenByDelta(obj, delta)
+			if not obj or not obj.GetWidth or not obj.SetWidth then return end
+			if not obj.__elvOrigW then
+				local w = obj:GetWidth()
+				if w and w > 0 then
+					obj.__elvOrigW = w
+				else
+					return
+				end
+			end
+			obj.__elvTargetDelta = delta
+			obj.__elvSettingW = true
+			obj:SetWidth(obj.__elvOrigW + delta)
+			obj.__elvSettingW = nil
+			if not obj.__elvSetWidthHooked and hooksecurefunc then
+				obj.__elvSetWidthHooked = true
+				if type(obj.SetWidth) == "function" then
+					hooksecurefunc(obj, "SetWidth", function(self, w)
+						if self.__elvSettingW then return end
+						local d = self.__elvTargetDelta
+						if d and d > 0 and w and self.__elvOrigW and math_abs(w - self.__elvOrigW) < 4 then
+							self.__elvSettingW = true
+							self:SetWidth(w + d)
+							self.__elvSettingW = nil
+						end
+					end)
+				end
+				if type(obj.SetSize) == "function" then
+					hooksecurefunc(obj, "SetSize", function(self, w)
+						if self.__elvSettingW then return end
+						local d = self.__elvTargetDelta
+						if d and d > 0 and w and self.__elvOrigW and math_abs(w - self.__elvOrigW) < 4 then
+							self.__elvSettingW = true
+							self:SetWidth(w + d)
+							self.__elvSettingW = nil
+						end
+					end)
+				end
+			end
+		end
+
+		local function ShiftPointX(obj, dx)
+			if not obj or not obj.GetNumPoints or obj:GetNumPoints() ~= 1 then return end
+			if not obj.__elvOrigPt then
+				local p, rel, rp, x, y = obj:GetPoint(1)
+				if p then
+					obj.__elvOrigPt = { p, rel, rp, x or 0, y or 0 }
+				else
+					return
+				end
+			end
+			local pt = obj.__elvOrigPt
+			obj:ClearAllPoints()
+			obj:SetPoint(pt[1], pt[2], pt[3], pt[4] + dx, pt[5])
+		end
+
+		local function FitReputation(delta)
+			if not _G.ReputationFrame or not _G.ReputationFrame:IsShown() then return end
+			local sf = _G.ReputationListScrollFrame
+			if sf then WidenByDelta(sf, delta) end
+			if _G.ReputationFrameStandingLabel then
+				ShiftPointX(_G.ReputationFrameStandingLabel, delta)
+			end
+			local num = _G.NUM_FACTIONS_DISPLAYED or 15
+			for i = 1, num do
+				local row = _G["ReputationBar"..i]
+				if row then
+					WidenByDelta(row, delta)
+					local name = _G["ReputationBar"..i.."FactionName"]
+					if name then WidenByDelta(name, delta) end
+				end
+			end
+		end
+
+		local function FitSkills(delta)
+			if not _G.SkillFrame or not _G.SkillFrame:IsShown() then return end
+			if _G.SkillListScrollFrame then WidenByDelta(_G.SkillListScrollFrame, delta) end
+			if _G.SkillDetailScrollFrame then WidenByDelta(_G.SkillDetailScrollFrame, delta) end
+			if _G.SkillDetailScrollChildFrame then WidenByDelta(_G.SkillDetailScrollChildFrame, delta) end
+			if _G.SkillDetailStatusBar then WidenByDelta(_G.SkillDetailStatusBar, delta) end
+			if _G.SkillDetailDescriptionText then WidenByDelta(_G.SkillDetailDescriptionText, delta) end
+			local num = _G.SKILLS_TO_DISPLAY or 12
+			for i = 1, num do
+				local rank = _G["SkillRankFrame"..i]
+				if rank then WidenByDelta(rank, delta) end
+				local hdr = _G["SkillTypeLabel"..i]
+				if hdr then WidenByDelta(hdr, delta) end
+			end
+		end
+
+		local function FitTokens(delta)
+			if not _G.TokenFrame or not _G.TokenFrame:IsShown() then return end
+			local container = _G.TokenFrameContainer
+			if container then
+				WidenByDelta(container, delta)
+				if container.scrollChild then
+					WidenByDelta(container.scrollChild, delta)
+				end
+				if container.buttons then
+					for _, btn in ipairs(container.buttons) do
+						WidenByDelta(btn, delta)
+					end
+				end
+			end
+			for i = 1, 30 do
+				local btn = _G["TokenFrameContainerButton"..i]
+				if btn then WidenByDelta(btn, delta) end
+			end
+		end
+
+		local KNOWN_SUBFRAMES = {
+			PaperDollFrame = true,
+			PetPaperDollFrame = true,
+			ReputationFrame = true,
+			SkillFrame = true,
+			TokenFrame = true,
+		}
+
+		local function HasRightRelativeAnchor(obj)
+			local np = obj and obj.GetNumPoints and obj:GetNumPoints() or 0
+			for idx = 1, np do
+				local _, _, rp = obj:GetPoint(idx)
+				if rp and rp:find("RIGHT", 1, true) then return true end
+			end
+			return false
+		end
+
+		local function FixFixedRightPoints(obj, delta)
+			if not obj or not obj.GetNumPoints or not obj.GetPoint then return false end
+			local np = obj:GetNumPoints()
+			if np < 1 then return false end
+			if not obj.__elvOrigPts then
+				local hasFixedRight = false
+				local pts = {}
+				for idx = 1, np do
+					local p, rel, rp, x, y = obj:GetPoint(idx)
+					pts[idx] = { p, rel, rp, x or 0, y or 0 }
+					if p and rp and p:find("RIGHT", 1, true) and rp:find("LEFT", 1, true) and (x or 0) >= 180 then
+						hasFixedRight = true
+					end
+				end
+				if not hasFixedRight then return false end
+				obj.__elvOrigPts = pts
+			end
+			obj:ClearAllPoints()
+			for idx = 1, #obj.__elvOrigPts do
+				local pt = obj.__elvOrigPts[idx]
+				local nx = pt[4]
+				if pt[1] and pt[3] and pt[1]:find("RIGHT", 1, true) and pt[3]:find("LEFT", 1, true) and pt[4] >= 180 then
+					nx = pt[4] + delta
+				end
+				obj:SetPoint(pt[1], pt[2], pt[3], nx, pt[5])
+			end
+			return true
+		end
+
+		local function StretchRowColumns(row, origW, delta)
+			if not row or not row.GetNumRegions then return end
+			local half = floor(delta * 0.5)
+			for r = 1, row:GetNumRegions() do
+				local reg = select(r, row:GetRegions())
+				if reg and reg.IsObjectType then
+					if reg:IsObjectType("FontString") and reg.GetNumPoints and reg:GetNumPoints() == 1 then
+						local p, rel, rp, x, y = reg:GetPoint(1)
+						if p and (p == "LEFT" or p == "TOPLEFT" or p == "BOTTOMLEFT") then
+							local origX = (reg.__elvOrigPt and reg.__elvOrigPt[4]) or x or 0
+							if origX >= origW * 0.58 then
+								ShiftPointX(reg, delta)
+							elseif origX >= origW * 0.34 then
+								ShiftPointX(reg, half)
+							end
+						end
+					elseif reg:IsObjectType("Texture") then
+						if not FixFixedRightPoints(reg, delta) and not HasRightRelativeAnchor(reg) then
+							local rw = reg.__elvOrigW or (reg:GetWidth() or 0)
+							if rw >= origW - 40 and rw <= origW + 24 then
+								WidenByDelta(reg, delta)
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local function StretchCustomTree(frame, delta, origBaseW, depth, onShowCb)
+			if not frame or depth > 12 then return end
+			local maxOrigW = math_max(origBaseW or 338, baseNarrowW or 338) + 32
+
+			-- Расширяем все фиксированные полоски/подложки строк и разделители (в том числе с TOPLEFT+TOPRIGHT-от-LEFT)
+			if frame.GetNumRegions then
+				for r = 1, frame:GetNumRegions() do
+					local reg = select(r, frame:GetRegions())
+					if reg and reg.IsObjectType and reg:IsObjectType("Texture") then
+						if not FixFixedRightPoints(reg, delta) and not HasRightRelativeAnchor(reg) then
+							local rw = reg.__elvOrigW or (reg:GetWidth() or 0)
+							if rw >= 180 and rw <= maxOrigW then
+								WidenByDelta(reg, delta)
+							end
+						end
+					end
+				end
+			end
+
+			local seen = {}
+			local function VisitChild(child)
+				if not child or seen[child] then return end
+				seen[child] = true
+
+				if onShowCb and child.HookScript and not child.__elvCustomWidthHooked then
+					child.__elvCustomWidthHooked = true
+					child:HookScript("OnShow", onShowCb)
+					if child.HasScript and child:HasScript("OnClick") then
+						child:HookScript("OnClick", onShowCb)
+					end
+				end
+
+				local origCW = child.__elvOrigW or (child:GetWidth() or 0)
+				local fixedPt = FixFixedRightPoints(child, delta)
+				local noRight = not fixedPt and not HasRightRelativeAnchor(child)
+				local cw = origCW
+				local ch = child:GetHeight() or 0
+
+				if fixedPt then
+					if not child.__elvOrigW and origCW > 0 then
+						child.__elvOrigW = origCW
+					end
+					if ch > 0 and ch <= 36 and cw >= 180 then
+						StretchRowColumns(child, cw, delta)
+					end
+				elseif noRight and cw >= 180 and cw <= maxOrigW then
+					local origRowW = cw
+					WidenByDelta(child, delta)
+					if ch > 0 and ch <= 36 then
+						StretchRowColumns(child, origRowW, delta)
+					end
+				elseif child.IsObjectType and child:IsObjectType("StatusBar") and noRight and cw >= 160 and cw <= maxOrigW then
+					WidenByDelta(child, delta)
+				end
+
+				StretchCustomTree(child, delta, origBaseW, depth + 1, onShowCb)
+			end
+
+			local numC = frame.GetNumChildren and frame:GetNumChildren() or 0
+			for i = 1, numC do
+				VisitChild(select(i, frame:GetChildren()))
+			end
+			if frame.GetScrollChild then
+				local sc = frame:GetScrollChild()
+				if sc then VisitChild(sc) end
+			end
+		end
+
+		local function FixShortRowVisuals(frame, subLeft, subRight, subTop, delta, maxOrigW, depth, passMode)
+			if not frame or depth > 12 then return end
+			-- Внутренний правый край панели Paragon (левее золотой рамки, симметрично левому отступу)
+			local targetRight = subRight - 14
+
+			local function ShiftRightEdgeBy(obj, dx)
+				local np = obj.GetNumPoints and obj:GetNumPoints() or 0
+				local hasLeft, hasRight = false, false
+				local pts = {}
+				for idx = 1, np do
+					local p, rel, rp, x, y = obj:GetPoint(idx)
+					pts[idx] = { p, rel, rp, x or 0, y or 0 }
+					if p and p:find("LEFT", 1, true) then hasLeft = true end
+					if p and p:find("RIGHT", 1, true) then hasRight = true end
+				end
+				if hasRight and np > 0 then
+					obj:ClearAllPoints()
+					for idx = 1, #pts do
+						local pt = pts[idx]
+						local nx = pt[4]
+						if pt[1] and pt[1]:find("RIGHT", 1, true) then
+							nx = pt[4] + dx
+						end
+						obj:SetPoint(pt[1], pt[2], pt[3], nx, pt[5])
+					end
+					if not hasLeft and obj.GetWidth and obj.SetWidth then
+						local curW = obj:GetWidth() or 0
+						if curW + dx > 20 then
+							obj.__elvSettingW = true
+							obj:SetWidth(curW + dx)
+							obj.__elvSettingW = nil
+						end
+					end
+				elseif obj.GetWidth and obj.SetWidth then
+					local curW = obj:GetWidth() or 0
+					if curW + dx > 20 then
+						obj.__elvSettingW = true
+						obj:SetWidth(curW + dx)
+						obj.__elvSettingW = nil
+					end
+				end
+			end
+
+			local function MaybeExtendObj(obj)
+				if not obj or not obj.GetLeft or not obj.GetRight or not obj.GetTop or not obj.GetBottom then return false end
+				if obj.IsShown and not obj:IsShown() then return false end
+				if obj.IsObjectType and obj:IsObjectType("FontString") then return false end
+
+				local ol, or_, ot, ob = obj:GetLeft(), obj:GetRight(), obj:GetTop(), obj:GetBottom()
+				if not (ol and or_ and ot and ob) then return false end
+				-- Не трогаем верхнюю шапку окна (кнопки «Поглощение» / «Paragon» / подвкладки)
+				if subTop and (subTop - ot) < 65 then return false end
+
+				local ow = or_ - ol
+				local oh = ot - ob
+				local gapR = subRight - or_
+				local gapL = ol - subLeft
+
+				if passMode == "edge" then
+					-- Не трогаем строку 5 сопротивлений (где 5 слотов или текст «0/50»)
+					if frame.GetNumChildren and frame:GetNumChildren() >= 5 then return false end
+					if frame.GetNumRegions then
+						for rr = 1, frame:GetNumRegions() do
+							local rg = select(rr, frame:GetRegions())
+							if rg and rg.IsObjectType and rg:IsObjectType("FontString") then
+								local t = rg.GetText and rg:GetText() or ""
+								if t:find("%d+/%d+") then return false end
+							end
+						end
+					end
+					if ow >= 1 and ow <= 6 and oh >= 10 and oh <= 26 and oh >= (ow * 2.5)
+						and gapL >= 240
+						and gapR >= (delta - 12) and gapR <= (delta + 36)
+						and obj.IsObjectType and obj:IsObjectType("Texture") then
+						-- Проход 1: сдвигаем саму правую вертикальную границу заголовка на targetRight
+						local need = math_max(0, floor(targetRight - or_ + 0.5))
+						if need < 8 then return false end
+						local np = obj.GetNumPoints and obj:GetNumPoints() or 0
+						if not obj.__elvEdgeOrigPts and np > 0 then
+							local pts = {}
+							for idx = 1, np do
+								local p, rel, rp, x, y = obj:GetPoint(idx)
+								pts[idx] = { p, rel, rp, x or 0, y or 0 }
+							end
+							obj.__elvEdgeOrigPts = pts
+						end
+						if obj.__elvEdgeOrigPts then
+							obj:ClearAllPoints()
+							for idx = 1, #obj.__elvEdgeOrigPts do
+								local pt = obj.__elvEdgeOrigPts[idx]
+								obj:SetPoint(pt[1], pt[2], pt[3], pt[4] + need, pt[5])
+							end
+						end
+						return true
+					end
+					return false
+				end
+
+				-- Проход 2: выравниваем широкие полосы ровно по targetRight (и дотягиваем короткие, и подрезаем вылезшие на золотую рамку)
+				if ow >= 180 and oh >= 1 and oh <= 36 and gapL >= -4 and gapL <= 40 then
+					if ow <= maxOrigW and gapR >= (delta - 12) and gapR <= (delta + 40) then
+						local need = floor(targetRight - or_ + 0.5)
+						if need >= 4 then
+							ShiftRightEdgeBy(obj, need)
+							return true
+						end
+					elseif or_ > (targetRight + 1) then
+						local excess = floor(or_ - targetRight + 0.5)
+						if excess >= 2 and excess <= 120 then
+							ShiftRightEdgeBy(obj, -excess)
+							return true
+						end
+					end
+				end
+				return false
+			end
+
+			if frame.GetNumRegions then
+				for r = 1, frame:GetNumRegions() do
+					MaybeExtendObj(select(r, frame:GetRegions()))
+				end
+			end
+
+			local seen = {}
+			local function Visit(child)
+				if not child or seen[child] then return end
+				seen[child] = true
+				local extended = MaybeExtendObj(child)
+				if not extended then
+					FixShortRowVisuals(child, subLeft, subRight, subTop, delta, maxOrigW, depth + 1, passMode)
+				end
+			end
+			local numC = frame.GetNumChildren and frame:GetNumChildren() or 0
+			for i = 1, numC do
+				Visit(select(i, frame:GetChildren()))
+			end
+			if frame.GetScrollChild then
+				local sc = frame:GetScrollChild()
+				if sc then Visit(sc) end
+			end
+		end
+
+		local ScheduleWidthSync
+		local function FitCustomSubframes(targetW, delta, geoPass)
+			if not _G.CHARACTERFRAME_SUBFRAMES then return end
+			for i = 1, #_G.CHARACTERFRAME_SUBFRAMES do
+				local name = _G.CHARACTERFRAME_SUBFRAMES[i]
+				if name and not KNOWN_SUBFRAMES[name] then
+					local sub = _G[name]
+					if sub and sub:IsShown() then
+						if not sub.__elvOrigW then
+							sub.__elvOrigW = sub:GetWidth() or baseNarrowW or 338
+						end
+						sub:SetWidth(targetW)
+						StretchCustomTree(sub, delta, sub.__elvOrigW, 1, ScheduleWidthSync)
+						local cf = _G.CharacterFrame
+						local sl = (cf and cf:GetLeft()) or sub:GetLeft()
+						local sr = (cf and cf:GetRight()) or sub:GetRight()
+						local st = (cf and cf:GetTop()) or sub:GetTop()
+						if sl and sr and (sr - sl) >= (targetW - 4) then
+							local maxOrigW = math_max(sub.__elvOrigW or 338, baseNarrowW or 338) + 32
+							if geoPass == 0 then
+								-- Если окно уже на нужной ширине — дотягиваем синхронно на 0-м кадре, без видимого скачка
+								FixShortRowVisuals(sub, sl, sr, st, delta, maxOrigW, 1, "edge")
+							elseif geoPass == 1 then
+								FixShortRowVisuals(sub, sl, sr, st, delta, maxOrigW, 1, "edge")
+							elseif geoPass and geoPass >= 2 then
+								FixShortRowVisuals(sub, sl, sr, st, delta, maxOrigW, 1, "wide")
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local function SyncCharacterFrameWidth(geoPass)
+			local cf = _G.CharacterFrame
+			if not cf or not cf:IsShown() then return end
+			if _G.PaperDollFrame and _G.PaperDollFrame:IsShown() then return end
+
+			local minW = GetTabsSpanWidth()
+			if not minW or minW < 340 then return end
+
+			local curW = cf:GetWidth() or 0
+			if not baseNarrowW and curW > 200 and curW < minW then
+				baseNarrowW = floor(curW + 0.5)
+			end
+			local refW = baseNarrowW or 338
+			local delta = math_max(0, minW - refW)
+
+			if curW < minW - 0.5 then
+				cf.__elvSettingWidth = true
+				cf:SetWidth(minW)
+				cf.__elvSettingWidth = nil
+			end
+
+			if delta > 0 then
+				FitReputation(delta)
+				FitSkills(delta)
+				FitTokens(delta)
+				FitCustomSubframes(minW, delta, geoPass or 0)
+			end
+		end
+
+		local widthDefer = CreateFrame("Frame")
+		widthDefer.pass = 0
+		widthDefer:Hide()
+		widthDefer:SetScript("OnUpdate", function(self)
+			local p = (self.pass or 0) + 1
+			self.pass = p
+			SyncCharacterFrameWidth(p)
+			if p >= 2 then
+				self.pass = 0
+				self:Hide()
+			end
+		end)
+		ScheduleWidthSync = function()
+			SyncCharacterFrameWidth(0)
+			widthDefer.pass = 0
+			widthDefer:Show()
+		end
+
+		if _G.CharacterFrame then
+			if not _G.CharacterFrame.__elvWidthHooked then
+				_G.CharacterFrame.__elvWidthHooked = true
+				local function EnforceMinNarrowWidth(self, w)
+					if self.__elvSettingWidth or not self:IsShown() then return end
+					if _G.PaperDollFrame and _G.PaperDollFrame:IsShown() then return end
+					local minW = GetTabsSpanWidth()
+					if minW and w and w < minW - 0.5 then
+						if not baseNarrowW and w > 200 then
+							baseNarrowW = floor(w + 0.5)
+						end
+						self.__elvSettingWidth = true
+						self:SetWidth(minW)
+						self.__elvSettingWidth = nil
+					end
+				end
+				hooksecurefunc(_G.CharacterFrame, "SetWidth", EnforceMinNarrowWidth)
+				if type(_G.CharacterFrame.SetSize) == "function" then
+					hooksecurefunc(_G.CharacterFrame, "SetSize", EnforceMinNarrowWidth)
+				end
+			end
+			_G.CharacterFrame:HookScript("OnShow", ScheduleWidthSync)
+		end
+
+		-- Мгновенно синхронизируем ширину при показе любой узкой подвкладки до отрисовки кадра
+		for _, subName in ipairs({ "ReputationFrame", "SkillFrame", "TokenFrame" }) do
+			local sf = _G[subName]
+			if sf and sf.HookScript and not sf.__elvWidthShowHooked then
+				sf.__elvWidthShowHooked = true
+				sf:HookScript("OnShow", ScheduleWidthSync)
+			end
+		end
+		if _G.CHARACTERFRAME_SUBFRAMES then
+			for i = 1, #_G.CHARACTERFRAME_SUBFRAMES do
+				local name = _G.CHARACTERFRAME_SUBFRAMES[i]
+				if name and not KNOWN_SUBFRAMES[name] then
+					local sub = _G[name]
+					if sub and sub.HookScript and not sub.__elvWidthShowHooked then
+						sub.__elvWidthShowHooked = true
+						sub:HookScript("OnShow", ScheduleWidthSync)
+					end
+				end
+			end
+		end
+
+		for _, fn in ipairs({
+			"CharacterFrame_ShowSubFrame",
+			"CharacterFrame_Collapse",
+			"CharacterFrame_UpdatePortrait",
+			"ReputationFrame_Update",
+			"SkillFrame_UpdateSkills",
+			"TokenFrame_Update",
+		}) do
+			if type(_G[fn]) == "function" then
+				hooksecurefunc(fn, ScheduleWidthSync)
+			end
+		end
 	end
 
 end
