@@ -5,11 +5,10 @@ on:
     branches: ['main']
     paths:
       - 'ElvUI*/**'
-      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       release_notes:
-        description: 'Дополнительное описание изменений (необязательно)'
+        description: 'Описание изменений для релиза (необязательно)'
         required: false
         default: ''
 
@@ -32,8 +31,10 @@ jobs:
       - name: Install archive tools
         run: sudo apt-get update && sudo apt-get install -y p7zip-full zip
 
-      - name: Read version and date from ElvUI.toc
+      - name: Compute unique version tag from ElvUI.toc
         id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           VERSION=$(grep -i '^## Version:' ElvUI/ElvUI.toc | head -n1 | sed -E 's/^##[[:space:]]*Version:[[:space:]]*//I' | tr -d '\r' | xargs)
@@ -46,17 +47,33 @@ jobs:
             PRIME_DATE=$(date -u +'%d.%m.%Y')
           fi
 
-          TAG="v${VERSION}-${PRIME_DATE}"
-          TITLE="ElvUI ${VERSION} от ${PRIME_DATE}"
-          BASE_NAME="ElvUI-${VERSION}-${PRIME_DATE}"
+          BASE_TAG="v${VERSION}-${PRIME_DATE}"
+          TAG="$BASE_TAG"
+          REV=1
+
+          # Никогда не перезаписываем существующие теги/релизы (требование обновлятора WoW Prime):
+          # при хотфиксе в тот же день автоматически выдаём уникальный тег -r2, -r3 и т.д.
+          while git rev-parse "refs/tags/${TAG}" >/dev/null 2>&1 || gh release view "$TAG" >/dev/null 2>&1; do
+            REV=$((REV + 1))
+            TAG="${BASE_TAG}-r${REV}"
+          done
+
+          if [ "$REV" -eq 1 ]; then
+            TITLE="ElvUI ${VERSION} от ${PRIME_DATE}"
+            BASE_NAME="ElvUI-${VERSION}-${PRIME_DATE}"
+          else
+            TITLE="ElvUI ${VERSION} от ${PRIME_DATE} (r${REV})"
+            BASE_NAME="ElvUI-${VERSION}-${PRIME_DATE}-r${REV}"
+          fi
 
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "prime_date=${PRIME_DATE}" >> "$GITHUB_OUTPUT"
+          echo "rev=${REV}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
           echo "base_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
 
-          echo "Detected: ${TITLE} (tag: ${TAG})"
+          echo "Resolved unique release: ${TITLE} (tag: ${TAG})"
 
       - name: Pack .zip and .7z archives
         shell: bash
@@ -64,7 +81,6 @@ jobs:
           mkdir -p dist
           BASE_NAME="${{ steps.meta.outputs.base_name }}"
 
-          # Собираем только папки аддона ElvUI*
           shopt -s nullglob
           ADDON_DIRS=(ElvUI*/)
           if [ ${#ADDON_DIRS[@]} -eq 0 ]; then
@@ -80,7 +96,7 @@ jobs:
 
           ls -lh dist/
 
-      - name: Create or update GitHub Release
+      - name: Create unique GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXTRA_NOTES: ${{ github.event.inputs.release_notes }}
@@ -91,36 +107,34 @@ jobs:
           BASE_NAME="${{ steps.meta.outputs.base_name }}"
           ZIP_FILE="dist/${BASE_NAME}.zip"
           SEVENZ_FILE="dist/${BASE_NAME}.7z"
+          COMMIT_MSG=$(git log -1 --pretty=%B "$GITHUB_SHA")
 
           NOTES_FILE="dist/release_notes.md"
           cat <<EOF > "$NOTES_FILE"
           ## ${TITLE} (WoW Prime 3.3.5a)
 
+          ### Изменения
+          EOF
+
+          if [ -n "$EXTRA_NOTES" ]; then
+            printf '%s\n' "$EXTRA_NOTES" >> "$NOTES_FILE"
+          else
+            printf '%s\n' "$COMMIT_MSG" >> "$NOTES_FILE"
+          fi
+
+          cat <<EOF >> "$NOTES_FILE"
+
           ### Установка
           1. Скачайте удобный архив ниже (\`${BASE_NAME}.zip\` или \`${BASE_NAME}.7z\`).
           2. *(Необязательно)* Удалите старые папки \`ElvUI*\` из \`Interface\\AddOns\\\`.
           3. Распакуйте содержимое архива прямо в папку \`Interface\\AddOns\\\`.
+
+          ---
+          **Telegram:** [ТГК с обновлениями](https://t.me/wow_prime_elvui_updates) · [Группа ТГ](https://t.me/+dCYlEBtl03g1NTUy) · [@fckcracker](https://t.me/fckcracker)
           EOF
 
-          if [ -n "$EXTRA_NOTES" ]; then
-            printf '\n### Изменения\n%s\n' "$EXTRA_NOTES" >> "$NOTES_FILE"
-          fi
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists — updating tag and overwriting archives..."
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -f "$TAG" "$GITHUB_SHA"
-            git push origin -f "refs/tags/${TAG}"
-            gh release upload "$TAG" "$ZIP_FILE" "$SEVENZ_FILE" --clobber
-            if [ -n "$EXTRA_NOTES" ]; then
-              gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
-            fi
-          else
-            echo "Creating new release ${TAG}..."
-            gh release create "$TAG" "$ZIP_FILE" "$SEVENZ_FILE" \
-              --target "$GITHUB_SHA" \
-              --title "$TITLE" \
-              --notes-file "$NOTES_FILE" \
-              --generate-notes
-          fi
+          echo "Creating new immutable release ${TAG}..."
+          gh release create "$TAG" "$ZIP_FILE" "$SEVENZ_FILE" \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE" \
+            --notes-file "$NOTES_FILE"
