@@ -94,7 +94,7 @@ E.PrimePeers = {}
 
 function E:GetPrimeVersionHeaderText(label)
 	local title = label or "Версия"
-	local verStr = E.version or "9.12"
+	local verStr = E.version or "16.04"
 	if not E.primeDate then
 		if E.isPrimeOutdated and E.primeLatestDate then
 			return format("%s: |cffff4444%s|r |cffaaaaaa(доступна от |cff99ff33%s|r|cffaaaaaa)|r", title, verStr, E.primeLatestDate)
@@ -109,9 +109,17 @@ function E:GetPrimeVersionHeaderText(label)
 end
 
 function E:RefreshPrimeHeader()
-	if E.Options and E.Options.args and E.Options.args.ElvUI_Header then
+	if E.Options then
 		local verLabel = E.Libs and E.Libs.ACL and E.Libs.ACL:GetLocale("ElvUI", (E.global and E.global.general and E.global.general.locale) or "enUS")["Version"]
-		E.Options.args.ElvUI_Header.name = E:GetPrimeVersionHeaderText(verLabel)
+		local headerText = E:GetPrimeVersionHeaderText(verLabel)
+		E.Options.name = headerText
+		if E.Options.args and E.Options.args.ElvUI_Header then
+			E.Options.args.ElvUI_Header.name = headerText
+		end
+		local frame = E.Config_GetWindow and E:Config_GetWindow()
+		if frame and frame.topHolder and frame.topHolder.version then
+			frame.topHolder.version:SetText(headerText)
+		end
 		if E.Libs and E.Libs.AceConfigRegistry then
 			E.Libs.AceConfigRegistry:NotifyChange("ElvUI")
 		end
@@ -123,7 +131,7 @@ E.wowbuild = tonumber(E.wowbuild)
 E.resolution = GetCVar("gxResolution")
 E.screenwidth, E.screenheight = tonumber(match(E.resolution, "(%d+)x+%d")), tonumber(match(E.resolution, "%d+x(%d+)"))
 E.isMacClient = IsMacClient()
-E.NewSign = "|TInterface\\OptionsFrame\\UI-OptionsFrame-NewFeatureIcon:14:14|t"
+E.NewSign = "|cff1784d1[NEW]|r "
 E.InfoColor = "|cfffe7b2c"
 
 --Tables
@@ -141,6 +149,7 @@ E.valueColorUpdateFuncs = {}
 E.TexCoords = {0, 1, 0, 1}
 E.VehicleLocks = {}
 E.CreditsList = {}
+E.ClearTexture = ""
 
 E.InversePoints = {
 	TOP = "BOTTOM",
@@ -932,7 +941,7 @@ do
 	end
 
 	local function BuildPrimePayload(op)
-		return format("%s%s%d%s%s%s%s", op or "VER", PRIME_DELIM, E.primeRev or 0, PRIME_DELIM, E.primeDate or "00.00.0000", PRIME_DELIM, E.version or "9.12")
+		return format("%s%s%d%s%s%s%s", op or "VER", PRIME_DELIM, E.primeRev or 0, PRIME_DELIM, E.primeDate or "00.00.0000", PRIME_DELIM, E.version or "16.04")
 	end
 
 	local function TriggerPrimeUpdateAlert(peerRev, peerDate)
@@ -957,9 +966,9 @@ do
 		E.primeNotifiedRev = peerRev
 
 		local localInfo = E.primeDate
-			and format("|cffff4444%s от %s|r", E.version or "9.12", E.primeDate)
-			or format("|cffff4444%s|r", E.version or "9.12")
-		local chatMsg = format("Доступна новая версия |cff99ff33%s|r |cffffffffот|r |cff99ff33%s|r |cffffffff(у вас:|r %s|cffffffff).|r Обновления выходят на GitHub: https://github.com/sh-1m-0/wow-prime-elvui — также можно обновиться через лаунчер WoW Prime.", E.version or "9.12", peerDate, localInfo)
+			and format("|cffff4444%s от %s|r", E.version or "16.04", E.primeDate)
+			or format("|cffff4444%s|r", E.version or "16.04")
+		local chatMsg = format("Доступна новая версия |cff99ff33%s|r |cffffffffот|r |cff99ff33%s|r |cffffffff(у вас:|r %s|cffffffff).|r Обновления выходят на GitHub: https://github.com/sh-1m-0/wow-prime-elvui — также можно обновиться через лаунчер WoW Prime.", E.version or "16.04", peerDate, localInfo)
 		if Chat and Chat.Initialized and Chat.FindURL then
 			local _, linkedMsg = Chat:FindURL("CHAT_MSG_DUMMY", chatMsg)
 			if linkedMsg then
@@ -1172,18 +1181,27 @@ do
 		elseif cmd == "check" then
 			E:SendMessage("REQ")
 			local datePart = E.primeDate and (" от "..E.primeDate) or " (X-PrimeDate не задан)"
-			E:Print(format("Запрос версий отправлен в группу/гильдию и авторам (ваша версия: %s%s).", E.version or "9.12", datePart))
+			E:Print(format("Запрос версий отправлен в группу/гильдию и авторам (ваша версия: %s%s).", E.version or "16.04", datePart))
 		else
 			local datePart = E.primeDate and (" от "..E.primeDate) or " (X-PrimeDate не задан)"
-			E:Print(format("Версия: %s%s. Команды: /primever check, /primever test, /primever reset", E.version or "9.12", datePart))
+			E:Print(format("Версия: %s%s. Команды: /primever check, /primever test, /primever reset", E.version or "16.04", datePart))
 		end
 	end
+end
+
+function E:OnNewProfile()
+	self._applyPrimeDefaultLayout = true
 end
 
 function E:UpdateAll(ignoreInstall)
 	E.private = E.charSettings.profile
 	E.db = E.data.profile
 	E.global = E.data.global
+	if E._applyPrimeDefaultLayout then
+		E._applyPrimeDefaultLayout = nil
+		E:SetupLayout("tank", nil, true)
+		return
+	end
 	E.db.theme = nil
 	E.db.install_complete = nil
 
@@ -1608,6 +1626,7 @@ function E:Initialize()
 	self.data = E.Libs.AceDB:New("ElvDB", self.DF)
 	self.data.RegisterCallback(self, "OnProfileChanged", "UpdateAll")
 	self.data.RegisterCallback(self, "OnProfileCopied", "UpdateAll")
+	self.data.RegisterCallback(self, "OnNewProfile", "OnNewProfile")
 	self.data._ResetProfile = self.data.ResetProfile
 	self.data.ResetProfile = self.OnProfileReset
 	self.charSettings = E.Libs.AceDB:New("ElvPrivateDB", self.privateVars)
@@ -1650,6 +1669,11 @@ function E:Initialize()
 		E:SetSmoothingAmount(E.db.general.smoothingAmount)
 	end
 
+	if self._applyPrimeDefaultLayout or (not self.private.install_complete and not self.db.layoutSet and (not self.db.movers or not next(self.db.movers))) then
+		self._applyPrimeDefaultLayout = nil
+		self:SetupLayout("tank", nil, true)
+	end
+
 	if not self.private.install_complete then
 		self:Install()
 	end
@@ -1666,8 +1690,8 @@ function E:Initialize()
 	if self.db.general.loginmessage then
 		local dateColor = self.isPrimeOutdated and "|cffff4444" or "|cff99ff33"
 		local verLabel = self.primeDate
-			and format("%s|r |cffffffffот|r %s%s", self.version or "9.12", dateColor, self.primeDate)
-			or (self.version or "9.12")
+			and format("%s|r |cffffffffот|r %s%s", self.version or "16.04", dateColor, self.primeDate)
+			or (self.version or "16.04")
 		local msg = format(L["LOGIN_MSG"], "|cff1784d1", dateColor, verLabel)
 		msg = gsub(msg, "|cff1784d1ElvUI|r", self.title, 1)
 		if Chat.Initialized then msg = select(2, Chat:FindURL("CHAT_MSG_DUMMY", msg)) end

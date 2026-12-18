@@ -2,11 +2,19 @@ local E = unpack(ElvUI) --Import: Engine, Locales, PrivateDB, ProfileDB, GlobalD
 local D = E:GetModule("Distributor")
 
 local _, Engine = ...
-Engine[1] = {}
+Engine[1] = {
+	Blank = function() return "" end,
+	SearchCache = {},
+	SearchText = "",
+}
+E.Config = Engine
 Engine[2] = E.Libs.ACL:GetLocale("ElvUI", E.global.general.locale or "enUS")
 local C, L = Engine[1], Engine[2]
 
 local format = string.format
+local gsub, strmatch = string.gsub, string.match
+local tremove, tinsert, tconcat = table.remove, table.insert, table.concat
+local strsplit, pairs, ipairs, next = strsplit, pairs, ipairs, next
 
 C.Values = {
 	FontFlags = {
@@ -14,8 +22,80 @@ C.Values = {
 		["OUTLINE"] = "OUTLINE",
 		["MONOCHROMEOUTLINE"] = "MONOCROMEOUTLINE",
 		["THICKOUTLINE"] = "THICKOUTLINE"
-	}
+	},
+	AllPositions = { LEFT = "LEFT", RIGHT = "RIGHT", TOP = "TOP", BOTTOM = "BOTTOM", CENTER = "CENTER" },
+	AllPoints = { TOPLEFT = "TOPLEFT", LEFT = "LEFT", BOTTOMLEFT = "BOTTOMLEFT", RIGHT = "RIGHT", TOPRIGHT = "TOPRIGHT", BOTTOMRIGHT = "BOTTOMRIGHT", TOP = "TOP", BOTTOM = "BOTTOM", CENTER = "CENTER" },
+	Anchors = { TOPLEFT = "TOPLEFT", LEFT = "LEFT", BOTTOMLEFT = "BOTTOMLEFT", RIGHT = "RIGHT", TOPRIGHT = "TOPRIGHT", BOTTOMRIGHT = "BOTTOMRIGHT", TOP = "TOP", BOTTOM = "BOTTOM" },
+	SmartAuraPositions = {
+		DISABLED = L["Disable"],
+		BUFFS_ON_DEBUFFS = L["Buffs on Debuffs"],
+		DEBUFFS_ON_BUFFS = L["Debuffs on Buffs"],
+		FLUID_BUFFS_ON_DEBUFFS = L["Fluid Buffs on Debuffs"],
+		FLUID_DEBUFFS_ON_BUFFS = L["Fluid Debuffs on Buffs"],
+	},
+	Strata = { BACKGROUND = "BACKGROUND", LOW = "LOW", MEDIUM = "MEDIUM", HIGH = "HIGH", DIALOG = "DIALOG", TOOLTIP = "TOOLTIP" },
 }
+
+do
+	C.StateSwitchGetText = function(_, TEXT)
+		local friend, enemy = strmatch(TEXT, "^Friendly:([^,]*)"), strmatch(TEXT, "^Enemy:([^,]*)")
+		local text = friend or enemy or TEXT
+		local SF, localized = E.global.unitframe.specialFilters and E.global.unitframe.specialFilters[text], L[text]
+		local blockB, blockS, blockT
+		if SF and localized and text:match("^block") then blockB, blockS, blockT = localized:match("^%[(.-)](%s?)(.+)") end
+		local filterText = (blockB and format("|cFF999999%s|r%s%s", blockB, blockS, blockT)) or localized or text
+		return (friend and format("|cFF33FF33%s|r %s", _G.FRIEND, filterText)) or (enemy and format("|cFFFF3333%s|r %s", _G.ENEMY, filterText)) or filterText
+	end
+
+	local function filterMatch(s, v)
+		local m1, m2, m3, m4 = "^"..v.."$", "^"..v..",", ","..v.."$", ","..v..","
+		return (strmatch(s, m1) and m1) or (strmatch(s, m2) and m2) or (strmatch(s, m3) and m3) or (strmatch(s, m4) and v..",")
+	end
+
+	C.SetFilterPriority = function(db, groupName, auraType, value, remove, movehere, friendState)
+		if not auraType or not value then return end
+		local filter = db[groupName] and db[groupName][auraType] and db[groupName][auraType].priority
+		if not filter then return end
+		local found = filterMatch(filter, E:EscapeString(value))
+		if found and movehere then
+			local tbl, sv, sm = {strsplit(",", filter)}
+			for i in ipairs(tbl) do
+				if tbl[i] == value then sv = i elseif tbl[i] == movehere then sm = i end
+				if sv and sm then break end
+			end
+			tremove(tbl, sm)
+			tinsert(tbl, sv, movehere)
+			db[groupName][auraType].priority = tconcat(tbl, ",")
+		elseif found and friendState then
+			local realValue = strmatch(value, "^Friendly:([^,]*)") or strmatch(value, "^Enemy:([^,]*)") or value
+			local friend = filterMatch(filter, E:EscapeString("Friendly:"..realValue))
+			local enemy = filterMatch(filter, E:EscapeString("Enemy:"..realValue))
+			local default = filterMatch(filter, E:EscapeString(realValue))
+			local state =
+				(friend and (not enemy) and format("%s%s", "Enemy:", realValue))
+			or	((not enemy and not friend) and format("%s%s", "Friendly:", realValue))
+			or	(enemy and (not friend) and default and format("%s%s", "Friendly:", realValue))
+			or	(enemy and (not friend) and strmatch(value, "^Enemy:") and realValue)
+			or	(friend and enemy and realValue)
+			if state then
+				local stateFound = filterMatch(filter, E:EscapeString(state))
+				if not stateFound then
+					local tbl, sv = {strsplit(",", filter)}
+					for i in ipairs(tbl) do
+						if tbl[i] == value then sv = i break end
+					end
+					tinsert(tbl, sv, state)
+					tremove(tbl, sv + 1)
+					db[groupName][auraType].priority = tconcat(tbl, ",")
+				end
+			end
+		elseif found and remove then
+			db[groupName][auraType].priority = gsub(filter, found, "")
+		elseif not found and not remove then
+			db[groupName][auraType].priority = (filter == "" and value) or (filter..","..value)
+		end
+	end
+end
 
 E:AddLib("AceGUI", "AceGUI-3.0")
 E:AddLib("AceConfig", "AceConfig-3.0-ElvUI")
@@ -34,86 +114,18 @@ local GameFontHighlightSmall = _G.GameFontHighlightSmall
 --Function we can call on profile change to update GUI
 function E:RefreshGUI()
 	E:RefreshCustomTextsConfigs()
-	if E.Options and E.Options.args and E.Options.args.ElvUI_Header then
-		E.Options.args.ElvUI_Header.name = E:GetPrimeVersionHeaderText(L["Version"])
+	if E.RefreshPrimeHeader then
+		E:RefreshPrimeHeader()
+	else
+		E.Libs.AceConfigRegistry:NotifyChange("ElvUI")
 	end
-	E.Libs.AceConfigRegistry:NotifyChange("ElvUI")
 end
 
 E.Libs.AceConfig:RegisterOptionsTable("ElvUI", E.Options)
 E.Libs.AceConfigDialog:SetDefaultSize("ElvUI", E:GetConfigDefaultSize())
+E.Options.name = E:GetPrimeVersionHeaderText(L["Version"])
 
-E.Options.args = {
-	ElvUI_Header = {
-		order = 1,
-		type = "header",
-		name = E:GetPrimeVersionHeaderText(L["Version"]),
-		width = "full"
-	},
-	RepositionWindow = {
-		order = 2,
-		type = "execute",
-		name = L["Reposition Window"],
-		desc = L["Reset the size and position of this frame."],
-		customWidth = 175,
-		func = function()
-			E:UpdateConfigSize(true)
-		end
-	},
-	ToggleTutorial = {
-		order = 3,
-		type = "execute",
-		name = L["Toggle Tutorials"],
-		customWidth = 150,
-		func = function()
-			E:Tutorials(true)
-			E:ToggleOptionsUI()
-		end
-	},
-	Install = {
-		order = 4,
-		type = "execute",
-		name = L["Install"],
-		customWidth = 100,
-		desc = L["Run the installation process."],
-		func = function()
-			E:Install()
-			E:ToggleOptionsUI()
-		end
-	},
-	ResetAllMovers = {
-		order = 5,
-		type = "execute",
-		name = L["Reset Anchors"],
-		customWidth = 150,
-		desc = L["Reset all frames to their original positions."],
-		func = function()
-			E:ResetUI()
-		end
-	},
-	ToggleAnchors = {
-		order = 6,
-		type = "execute",
-		name = L["Toggle Anchors"],
-		customWidth = 150,
-		desc = L["Unlock various elements of the UI to be repositioned."],
-		func = function()
-			E:ToggleMoveMode()
-		end
-	},
-	LoginMessage = {
-		order = 7,
-		type = "toggle",
-		name = L["Login Message"],
-		customWidth = 150,
-		get = function(info)
-			return E.db.general.loginmessage
-		end,
-		set = function(info, value)
-			E.db.general.loginmessage = value
-		end
-	}
-}
+E.Options.args = {}
 
 local DEVELOPERS = {
 	"Tukz",
@@ -162,12 +174,14 @@ do
 	local PRIME_CODING = "|cffFFF569Motherofgod|r\nДёма"
 	local PRIME_TESTERS = "|cffC79C6ENyasha|r"
 	local PRIME_SPECIAL = "|cffff7d0aКами|r"
+	local PRIME_BACKPORT = "|cffF58CBASoodoesqai|r"
 
-	local PRIME_CREDITS = format("\n\n\n%s\n\n     %s\n%s\n\n     %s\n%s\n\n     %s\n%s",
+	local PRIME_CREDITS = format("\n\n\n%s\n\n     %s\n%s\n\n     %s\n%s\n\n     %s\n%s\n\n     %s\n%s",
 		PRIME_TEXT,
 		"Адаптация кода:", PRIME_CODING,
 		"Тестирование:", PRIME_TESTERS,
-		"Отдельное спасибо за неоценимую помощь в разборе кастомных механик проекта:", PRIME_SPECIAL
+		"Отдельное спасибо за неоценимую помощь в разборе кастомных механик проекта:", PRIME_SPECIAL,
+		"Отдельное спасибо за вдохновение, мотивацию и помощь в переносе функций из новых дополнений:", PRIME_BACKPORT
 	)
 
 	E.Options.args.credits = {
@@ -215,12 +229,14 @@ local function ExportImport_Open(mode)
 	Frame:SetTitle(" ")
 	Frame:EnableResize(false)
 	Frame:SetWidth(800)
-	Frame:SetHeight(600)
+	Frame:SetHeight(560)
 	Frame.frame:SetFrameStrata("FULLSCREEN_DIALOG")
+	Frame.frame:ClearAllPoints()
+	Frame.frame:SetPoint("CENTER")
 	Frame:SetLayout("flow")
 
-	local Box = E.Libs.AceGUI:Create("MultiLineEditBox")
-	Box:SetNumLines(30)
+	local Box = E.Libs.AceGUI:Create("MultiLineEditBox-ElvUI")
+	Box:SetNumLines(25)
 	Box:DisableButton(true)
 	Box:SetWidth(800)
 	Box:SetLabel(" ")
@@ -353,7 +369,7 @@ local function ExportImport_Open(mode)
 				decodeButton:SetDisabled(true)
 			elseif oldText ~= text then
 				local stringType = D:GetImportStringType(text)
-				if stringType == "Base64" then
+				if stringType == "Base64" or stringType == "Deflate" or stringType == "DeflateCBOR" then
 					decodeButton:SetDisabled(false)
 				else
 					decodeButton:SetDisabled(true)

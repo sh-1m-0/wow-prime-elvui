@@ -2,8 +2,8 @@
 ## Author: Elv, Bunny
 ## WoW Prime Adaptation: Motherofgod, Nyasha
 ## Borrowed features: fxpw, Accidev
-## X-PrimeDate: 16.12.2026
-## Version: 9.12
+## X-PrimeDate: 18.12.2026
+## Version: 16.04
 ## Title: |cff1784d1E|r|cffe5e3e3lvUI|r
 ## Notes: Adapted for WoW Prime (wow-prime.ru)
 ## Notes: ElvUI compilation adapted for WoW Prime 
