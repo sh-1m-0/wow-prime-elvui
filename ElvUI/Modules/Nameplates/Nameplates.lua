@@ -393,6 +393,7 @@ function NP:OnShow(isConfig, dontHideHighlight, unit)
 		NP:Configure_Elite(frame)
 		NP:Configure_Highlight(frame)
 		NP:Configure_IconFrame(frame)
+		NP:Configure_CustomTexts(frame)
 	end
 
 	frame.CutawayHealth:Hide()
@@ -462,6 +463,7 @@ function NP:OnHide(isConfig, dontHideHighlight)
 	frame.Elite:Hide()
 	frame.CPoints:Hide()
 	frame.IconFrame:Hide()
+	NP:Hide_CustomTexts(frame)
 	frame:Hide()
 	frame.isTarget = nil
 	frame.isTargetChanged = false
@@ -548,6 +550,7 @@ function NP:UpdateElement_All(frame, noTargetFrame, filterIgnore)
 	end
 
 	self:Update_IconFrame(frame)
+	self:Update_CustomTexts(frame)
 
 	if not filterIgnore then
 		self:StyleFilterUpdate(frame, "UpdateElement_All")
@@ -601,6 +604,7 @@ function NP:OnCreated(frame)
 	unitFrame.HealerIcon = self:Construct_HealerIcon(unitFrame)
 	unitFrame.CPoints = self:Construct_CPoints(unitFrame)
 	unitFrame.IconFrame = self:Construct_IconFrame(unitFrame)
+	self:Construct_CustomTexts(unitFrame)
 	self:Construct_Glow(unitFrame)
 
 	self:QueueObject(Health)
@@ -711,6 +715,7 @@ function NP:SetTargetFrame(frame)
 
 			self:Update_Highlight(frame)
 			self:Update_CPoints(frame)
+			self:Update_CustomTexts(frame)
 			self:StyleFilterUpdate(frame, "PLAYER_TARGET_CHANGED")
 			self:ForEachVisiblePlate("ResetNameplateFrameLevel") --keep this after `StyleFilterUpdate`
 		end
@@ -732,6 +737,7 @@ function NP:SetTargetFrame(frame)
 		end
 
 		self:Update_CPoints(frame)
+		self:Update_CustomTexts(frame)
 
 		if not frame.AlphaChanged then
 			if hasTarget then
@@ -816,6 +822,7 @@ function NP:UpdateTargetFrame(frame,isTarget)
 		end
 
 		self:Update_CPoints(frame)
+		self:Update_CustomTexts(frame)
 
 		if not frame.AlphaChanged then
 			if hasTarget then
@@ -846,6 +853,7 @@ function NP:SetMouseoverFrame(frame)
 			end
 
 			self:UpdateElement_Auras(frame)
+			self:Update_CustomTexts(frame)
 		end
 	elseif frame.isMouseover then
 		frame.isMouseover = nil
@@ -855,6 +863,7 @@ function NP:SetMouseoverFrame(frame)
 		if not frame.isGroupUnit then
 			frame.unit = nil
 		end
+		self:Update_CustomTexts(frame)
 	end
 end
 
@@ -895,6 +904,7 @@ function NP:OnUpdate()
 			frame.ThreatStatus = status
 
 			NP:Update_HealthColor(frame)
+			NP:Update_CustomTexts(frame)
 		end
 	end
 end

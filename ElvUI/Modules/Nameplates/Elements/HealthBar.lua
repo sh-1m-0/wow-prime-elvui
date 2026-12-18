@@ -16,6 +16,7 @@ function NP:Update_HealthOnValueChanged()
 	NP:Update_Health(frame)
 	NP:Update_HealthColor(frame)
 	NP:Update_Glow(frame)
+	NP:Update_CustomTexts(frame)
 	NP:StyleFilterUpdate(frame, "UNIT_HEALTH")
 end
 

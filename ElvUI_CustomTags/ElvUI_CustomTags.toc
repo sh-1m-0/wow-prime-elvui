@@ -1,0 +1,11 @@
+## Interface: 30300
+## Author: Blazeflack
+## WoW Prime Adaptation: Motherofgod
+## Version: 1.03
+## Title: |cff1784d1E|r|cffe5e3e3lvUI|r |cff1784d1C|r|cffe5e3e3ustom|r |cff1784d1T|r|cffe5e3e3ags|r
+## Notes: Adapted for WoW Prime (wow-prime.ru)
+## Notes: A collection of custom unitframe tags requested by users.
+## RequiredDeps: ElvUI
+## DefaultState: enabled
+
+core.lua

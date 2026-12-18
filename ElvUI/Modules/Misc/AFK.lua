@@ -343,7 +343,21 @@ function mod:Initialize()
 	self.AFKMode.bottom.logo = self.AFKMode:CreateTexture(nil, "OVERLAY")
 	self.AFKMode.bottom.logo:Size(320, 150)
 	self.AFKMode.bottom.logo:Point("CENTER", self.AFKMode.bottom, "CENTER", 0, 105)
-	self.AFKMode.bottom.logo:SetTexture(E.Media.Textures.Logo)
+	self.AFKMode.bottom.logo:SetTexture(E.Media.Textures.LogoBottom or E.Media.Textures.Logo)
+	self.AFKMode.bottom.logo:SetVertexColor(1, 1, 1)
+
+	self.AFKMode.bottom.logoTop = self.AFKMode:CreateTexture(nil, "OVERLAY")
+	self.AFKMode.bottom.logoTop:Size(320, 150)
+	self.AFKMode.bottom.logoTop:Point("CENTER", self.AFKMode.bottom.logo, "CENTER", 0, 0)
+	self.AFKMode.bottom.logoTop:SetTexture(E.Media.Textures.LogoTop)
+	self.AFKMode.bottom.logoTop:SetVertexColor(unpack(E.media.rgbvaluecolor))
+
+	local afkLogoTop = self.AFKMode.bottom.logoTop
+	E.valueColorUpdateFuncs[function(_, r, g, b)
+		if afkLogoTop then
+			afkLogoTop:SetVertexColor(r, g, b)
+		end
+	end] = true
 
 
 
