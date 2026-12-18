@@ -7,14 +7,54 @@ local addonName = ...
 
 local pairs = pairs
 
+-- The installer stacks action bars and cast bars above the default pet frame.
+-- Reset All also moves bars 1 and 3 there, even if the installer was skipped.
+local function IsStacked(mover)
+	if not mover then return false end
+	local point, relativeTo, relativePoint, _, y = mover:GetPoint()
+	return point == "BOTTOM" and relativeTo == E.UIParent and relativePoint == "BOTTOM" and y >= 130
+end
+
+local function DefaultOffset()
+	-- Leave room for the pet (118 + 36) or the upper cast bar (243 + 40).
+	return (E.db.layoutSet or IsStacked(ElvAB_1) or IsStacked(ElvAB_3)) and 296 or 170
+end
+
+local function PositionDefaultAnchor()
+	if InCombatLockdown() then return end
+	local swingbar = ElvUF_Player and ElvUF_Player.Swing
+	if not swingbar then return end
+	local anchor = swingbar.DefaultAnchor
+	local offset = DefaultOffset()
+	if anchor.offset ~= offset then
+		anchor:ClearAllPoints()
+		anchor:Point("BOTTOM", E.UIParent, "BOTTOM", 0, offset)
+		anchor.offset = offset
+	end
+
+	-- Older profiles may store the original player-relative anchor verbatim.
+	-- Dragged movers are relative to the UI parent and must stay untouched.
+	local mover = swingbar.Holder.mover
+	local point, relativeTo, relativePoint, x, y = mover:GetPoint()
+	if point == "TOPRIGHT" and relativeTo == ElvUF_Player and relativePoint == "BOTTOMRIGHT"
+		and x == 0 and E:Round(y) == -36 then
+		mover:ClearAllPoints()
+		mover:Point("BOTTOM", anchor, "BOTTOM")
+	end
+end
+
 function UF:Construct_Swingbar(frame)
 	local frameName = frame:GetName()
 	local swingbar = CreateFrame("Frame", frameName.."SwingBar", frame)
 	swingbar:SetFrameLevel(frame.RaisedElementParent:GetFrameLevel() + 30)
 	swingbar:SetClampedToScreen(true)
 
+	swingbar.DefaultAnchor = CreateFrame("Frame", frameName.."SwingBarDefaultAnchor", E.UIParent)
+	swingbar.DefaultAnchor:Size(1, 1)
+	swingbar.DefaultAnchor:Point("BOTTOM", E.UIParent, "BOTTOM", 0, DefaultOffset())
+
 	swingbar.Holder = CreateFrame("Frame", nil, swingbar)
-	swingbar.Holder:Point("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -36)
+	swingbar.Holder:Point("BOTTOM", swingbar.DefaultAnchor, "BOTTOM")
 	swingbar:Point("BOTTOMRIGHT", swingbar.Holder, "BOTTOMRIGHT", -E.Border, E.Border)
 
 	E:CreateMover(swingbar.Holder, frameName.."SwingBarMover", L["Player SwingBar"] or (GetLocale() == "ruRU" and "Таймер автоатаки игрока" or "Player SwingBar"), nil, -6, nil, "ALL,SOLO", nil, "elvuiPlugins,swing")
@@ -134,6 +174,7 @@ function UF:Configure_Swingbar(frame)
 		end
 
 		E:EnableMover(frame:GetName().."SwingBarMover")
+		PositionDefaultAnchor()
 	elseif frame:IsElementEnabled("Swing") then
 		frame:DisableElement("Swing")
 
@@ -146,6 +187,9 @@ function SB:Initialize()
 	EP:RegisterPlugin(addonName, self.InsertOptions)
 
 	ElvUF_Player.Swing = UF:Construct_Swingbar(ElvUF_Player)
+	PositionDefaultAnchor()
+	hooksecurefunc(E, "SetMoversPositions", PositionDefaultAnchor)
+	hooksecurefunc(E, "ResetMovers", PositionDefaultAnchor)
 	hooksecurefunc(UF, "Update_PlayerFrame", function(_, frame)
 		UF:Configure_Swingbar(frame)
 	end)
