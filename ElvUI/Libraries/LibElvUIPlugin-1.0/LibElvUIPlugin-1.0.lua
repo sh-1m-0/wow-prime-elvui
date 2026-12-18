@@ -182,7 +182,7 @@ end
 
 function lib:GetPluginOptions()
 	E.Options.args.plugins = {
-		order = -10,
+		order = 18,
 		type = "group",
 		name = HDR_CONFIG,
 		guiInline = false,

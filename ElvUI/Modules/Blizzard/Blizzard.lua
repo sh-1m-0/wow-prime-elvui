@@ -35,6 +35,7 @@ function B:Initialize()
 	self:PositionGMFrames()
 	self:PositionVehicleFrame()
 	self:MoveWatchFrame()
+	self:InitializeMoveFrames()
 
 	self:RegisterEvent("ADDON_LOADED")
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", SetMapToCurrentZone)

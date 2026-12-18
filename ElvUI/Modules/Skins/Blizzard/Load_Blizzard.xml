@@ -17,6 +17,7 @@
 	<Script file="Debug.lua"/>
 	<Script file="DressingRoom.lua"/>
 	<Script file="Friends.lua"/>
+	<Script file="PrimeGuild.lua"/>
 	<Script file="GuildBank.lua"/>
 	<Script file="Glyph.lua"/>
 	<Script file="GMChat.lua"/>

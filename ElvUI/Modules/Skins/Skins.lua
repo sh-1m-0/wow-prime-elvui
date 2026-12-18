@@ -42,6 +42,32 @@ function S:StatusBarColorGradient(bar, value, max, backdrop)
 	bar:SetStatusBarColor(r, g, b)
 end
 
+function S:HandleFrame(frame, strip, useCreateBackdrop, noSetTemplate)
+	-- if not frame then return end
+	assert(frame, "doesn't exist!")
+	if frame.isSkinned then return end
+	strip = strip and strip or true
+	useCreateBackdrop = useCreateBackdrop and useCreateBackdrop or true
+	-- noSetTemplate = noSetTemplate or false
+	if strip then
+		frame:StripTextures()
+	end
+
+	if useCreateBackdrop then
+		frame:CreateBackdrop(nil, true)
+	elseif not noSetTemplate then
+		frame:SetTemplate(nil, true)
+	end
+
+	frame.isSkinned = true
+end
+
+function S:CreateBackdrop(frame, template, glossTex, ignoreUpdates, forcePixelMode, isUnitFrameElement)
+	frame:CreateBackdrop(template, glossTex, ignoreUpdates, forcePixelMode, isUnitFrameElement)
+end
+
+
+
 function S:HandleButton(button, strip, isDeclineButton, useCreateBackdrop, noSetTemplate)
 	if not button then return end
 	if button.isSkinned then return end
@@ -223,47 +249,109 @@ function S:HandleTab(tab, noBackdrop)
 	end
 end
 
-function S:HandleRotateButton(btn)
-	if not btn then return end
-	if btn.isSkinned then return end
+function S:Kill(Object)
+	if Object.UnregisterAllEvents then
+		Object:UnregisterAllEvents()
+		Object:SetParent(E.HiddenFrame)
+	else
+		Object.Show = Object.Hide
+	end
 
-	btn:SetTemplate()
-	btn:Size(btn:GetWidth() - 14, btn:GetHeight() - 14)
-
-	local normTex = btn:GetNormalTexture()
-	local pushTex = btn:GetPushedTexture()
-	local highlightTex = btn:GetHighlightTexture()
-
-	normTex:SetInside()
-	normTex:SetTexCoord(0.3, 0.29, 0.3, 0.65, 0.69, 0.29, 0.69, 0.65)
-
-	pushTex:SetAllPoints(normTex)
-	pushTex:SetTexCoord(0.3, 0.29, 0.3, 0.65, 0.69, 0.29, 0.69, 0.65)
-
-	highlightTex:SetAllPoints(normTex)
-	highlightTex:SetTexture(1, 1, 1, 0.3)
-
-	btn.isSkinned = true
+	Object:Hide()
 end
 
-function S:HandleEditBox(frame)
-	if frame.backdrop then return end
 
-	frame:CreateBackdrop()
-	frame.backdrop:SetFrameLevel(frame:GetFrameLevel())
-
-	local EditBoxName = frame.GetName and frame:GetName()
-	if EditBoxName then
-		if _G[EditBoxName.."Left"] then _G[EditBoxName.."Left"]:SetAlpha(0) end
-		if _G[EditBoxName.."Middle"] then _G[EditBoxName.."Middle"]:SetAlpha(0) end
-		if _G[EditBoxName.."Right"] then _G[EditBoxName.."Right"]:SetAlpha(0) end
-		if _G[EditBoxName.."Mid"] then _G[EditBoxName.."Mid"]:SetAlpha(0) end
-
-		if find(EditBoxName, "Silver") or find(EditBoxName, "Copper") then
-			frame.backdrop:Point("BOTTOMRIGHT", -12, -2)
+function S:CleanTexture(Object, Kill, Alpha)
+	if Kill then
+		S:Kill(Object)
+	elseif Alpha then
+		Object:SetAlpha(0)
+	else
+		Object:SetTexture('')
+	end
+end
+function S:StripTextures(Object, Kill, Alpha)
+	if Object:IsObjectType("Texture") then
+		if Kill then
+			Object:Kill()
+		elseif Alpha then
+			Object:SetAlpha(0)
+		else
+			Object:SetTexture()
+		end
+	else
+		if Object.GetNumRegions then
+			for i = 1, Object:GetNumRegions() do
+				local region = select(i, Object:GetRegions())
+				if region and region.IsObjectType and region:IsObjectType("Texture") then
+					if Kill then
+						region:Kill()
+					elseif Alpha then
+						region:SetAlpha(0)
+					else
+						region:SetTexture()
+					end
+				end
+			end
 		end
 	end
 end
+
+
+function S:StripTexture(Object, Texture, Kill, Alpha)
+	if Object:IsObjectType('Texture') and type(Object:GetTexture()) == 'string' and strlower(Object:GetTexture()) == strlower(Texture) then
+		S:CleanTexture(Object, Kill, Alpha)
+	else
+		if Object.GetNumRegions then
+			for i = 1, Object:GetNumRegions() do
+				local Region = select(i, Object:GetRegions())
+				if Region and Region:IsObjectType('Texture') and type(Region:GetTexture()) == 'string' and strlower(Region:GetTexture()) == strlower(Texture) then
+					S:CleanTexture(Region, Kill, Alpha)
+				end
+			end
+		end
+	end
+end
+-- function S:HandleRotateButton(btn)
+-- 	if btn.isSkinned then return end
+
+-- 	btn:SetTemplate()
+-- 	btn:Size(btn:GetWidth() - 14, btn:GetHeight() - 14)
+
+-- 	local normTex = btn:GetNormalTexture()
+-- 	local pushTex = btn:GetPushedTexture()
+-- 	local highlightTex = btn:GetHighlightTexture()
+
+-- 	normTex:SetInside()
+-- 	normTex:SetTexCoord(0.3, 0.29, 0.3, 0.65, 0.69, 0.29, 0.69, 0.65)
+
+-- 	pushTex:SetAllPoints(normTex)
+-- 	pushTex:SetTexCoord(0.3, 0.29, 0.3, 0.65, 0.69, 0.29, 0.69, 0.65)
+
+-- 	highlightTex:SetAllPoints(normTex)
+-- 	highlightTex:SetTexture(1, 1, 1, 0.3)
+
+-- 	btn.isSkinned = true
+-- end
+
+-- function S:HandleEditBox(frame)
+-- 	if frame.backdrop then return end
+
+-- 	frame:CreateBackdrop()
+-- 	frame.backdrop:SetFrameLevel(frame:GetFrameLevel())
+
+-- 	local EditBoxName = frame.GetName and frame:GetName()
+-- 	if EditBoxName then
+-- 		if _G[EditBoxName.."Left"] then _G[EditBoxName.."Left"]:SetAlpha(0) end
+-- 		if _G[EditBoxName.."Middle"] then _G[EditBoxName.."Middle"]:SetAlpha(0) end
+-- 		if _G[EditBoxName.."Right"] then _G[EditBoxName.."Right"]:SetAlpha(0) end
+-- 		if _G[EditBoxName.."Mid"] then _G[EditBoxName.."Mid"]:SetAlpha(0) end
+
+-- 		if find(EditBoxName, "Silver") or find(EditBoxName, "Copper") then
+-- 			frame.backdrop:Point("BOTTOMRIGHT", -12, -2)
+-- 		end
+-- 	end
+-- end
 
 local dropdownArrowColor = {1, 0.8, 0}
 function S:HandleDropDownBox(frame, width, direction)
@@ -298,51 +386,18 @@ end
 
 local statusBarColor = {0.01, 0.39, 0.1}
 function S:HandleStatusBar(frame, color)
+	if frame.isSkinned then return end
 	frame:SetFrameLevel(frame:GetFrameLevel() + 1)
 	frame:StripTextures()
 	frame:CreateBackdrop("Transparent")
 	frame:SetStatusBarTexture(E.media.normTex)
 	frame:SetStatusBarColor(unpack(color or statusBarColor))
 	E:RegisterStatusBar(frame)
-end
-
-function S:HandleMaxMinFrame(frame)
-	if frame.isSkinned then return end
-	assert(frame, "does not exist.")
-
-	frame:StripTextures(true)
-
-	for name, direction in pairs ({["MaximizeButton"] = "up", ["MinimizeButton"] = "down"}) do
-		local button = frame[name]
-
-		if button then
-			button:Size(26, 26)
-			button:ClearAllPoints()
-			button:Point("CENTER")
-			button:GetHighlightTexture():Kill()
-
-			button:SetScript("OnEnter", function(self)
-				self:GetNormalTexture():SetVertexColor(unpack(E.media.rgbvaluecolor))
-				self:GetPushedTexture():SetVertexColor(unpack(E.media.rgbvaluecolor))
-			end)
-
-			button:SetScript("OnLeave", function(self)
-				self:GetNormalTexture():SetVertexColor(1, 1, 1)
-				self:GetPushedTexture():SetVertexColor(1, 1, 1)
-			end)
-
-			button:SetNormalTexture(E.Media.Textures.ArrowUp)
-			button:GetNormalTexture():SetRotation(S.ArrowRotation[direction])
-
-			button:SetPushedTexture(E.Media.Textures.ArrowUp)
-			button:GetPushedTexture():SetRotation(S.ArrowRotation[direction])
-		end
-	end
-
 	frame.isSkinned = true
 end
 
 function S:HandleCheckBox(frame, noBackdrop, noReplaceTextures, forceSaturation)
+	if not frame then return end
 	if frame.isSkinned then return end
 
 	frame:StripTextures()
@@ -441,6 +496,11 @@ function S:HandleCheckBox(frame, noBackdrop, noReplaceTextures, forceSaturation)
 	frame.isSkinned = true
 end
 
+
+
+function S:SetTemplate(frame, template, glossTex, ignoreUpdates, forcePixelMode, isUnitFrameElement)
+	frame:SetTemplate(template, glossTex, ignoreUpdates, forcePixelMode, isUnitFrameElement)
+end
 function S:HandleColorSwatch(frame, size)
 	if frame.isSkinned then return end
 
@@ -457,6 +517,24 @@ function S:HandleColorSwatch(frame, size)
 	normalTexture:SetInside(frame.backdrop)
 
 	frame.isSkinned = true
+end
+
+function S:SetInside(obj, anchor, xOffset, yOffset, anchor2)
+	xOffset, yOffset, anchor = xOffset or 1, yOffset or 1, anchor or obj:GetParent()
+
+	if obj:GetPoint() then obj:ClearAllPoints() end
+
+	obj:SetPoint('TOPLEFT', anchor, 'TOPLEFT', xOffset, -yOffset)
+	obj:SetPoint('BOTTOMRIGHT', anchor2 or anchor, 'BOTTOMRIGHT', -xOffset, yOffset)
+end
+
+function S:SetOutside(obj, anchor, xOffset, yOffset, anchor2)
+	xOffset, yOffset, anchor = xOffset or 1, yOffset or 1, anchor or obj:GetParent()
+
+	if obj:GetPoint() then obj:ClearAllPoints() end
+
+	obj:SetPoint('TOPLEFT', anchor, 'TOPLEFT', -xOffset, yOffset)
+	obj:SetPoint('BOTTOMRIGHT', anchor2 or anchor, 'BOTTOMRIGHT', xOffset, -yOffset)
 end
 
 function S:HandleIcon(icon, parent)
@@ -510,7 +588,7 @@ local handleCloseButtonOnEnter = function(btn) if btn.Texture then btn.Texture:S
 local handleCloseButtonOnLeave = function(btn) if btn.Texture then btn.Texture:SetVertexColor(1, 1, 1) end end
 
 function S:HandleCloseButton(f, point)
-	if not f then return end
+	if not f or f.isSkinned then return end
 	f:StripTextures()
 
 	if f:GetNormalTexture() then f:SetNormalTexture("") f.SetNormalTexture = E.noop end
@@ -529,12 +607,15 @@ function S:HandleCloseButton(f, point)
 	if point then
 		f:Point("TOPRIGHT", point, "TOPRIGHT", 2, 3)
 	end
+	f.isSkinned = true
 end
 
 local sliderOnDisable = function(self) self:GetThumbTexture():SetVertexColor(0.6, 0.6, 0.6, 0.8) end
 local sliderOnEnable = function(self) self:GetThumbTexture():SetVertexColor(1, 0.82, 0, 0.8) end
 
 function S:HandleSliderFrame(frame)
+	if not frame then return end
+	if frame.isSkinned then return end
 	local orientation = frame:GetOrientation()
 
 	frame:StripTextures()
@@ -563,6 +644,37 @@ function S:HandleSliderFrame(frame)
 			end
 		end
 	end
+	frame.isSkinned  = true
+end
+
+local sbcR, sbcG, sbcB = 4/255, 179/255, 30/255
+
+function S:SkinStatusBar(bar)
+	if not bar then return end
+	if bar.isSkinned then return end
+	bar:StripTextures()
+	bar:SetStatusBarTexture(E.media.normTex)
+	bar:SetStatusBarColor(sbcR, sbcG, sbcB)
+	bar:CreateBackdrop("Default")
+	E:RegisterStatusBar(bar)
+
+	local barName = bar:GetName()
+	local title = _G[barName.."Title"]
+	local label = _G[barName.."Label"]
+	local text = _G[barName.."Text"]
+
+	if title then
+		title:Point("LEFT", 4, 0)
+	end
+
+	if label then
+		label:Point("LEFT", 4, 0)
+	end
+
+	if text then
+		text:Point("RIGHT", -4, 0)
+	end
+	bar.isSkinned = true
 end
 
 function S:HandleIconSelectionFrame(frame, numIcons, buttonNameTemplate, frameNameOverride)
@@ -766,7 +878,6 @@ function S:HandleCollapseExpandButton(button, defaultState, useFontString, xOffs
 
 	button.isSkinned = true
 end
-
 do -- Handle collapse like retail (including UIPanelButtonTemplate2)
 	local function UpdateCollapseTexture(button, texture)
 		local tex = button:GetNormalTexture()
@@ -811,7 +922,6 @@ do -- Handle collapse like retail (including UIPanelButtonTemplate2)
 		end
 	end
 end
-
 function S:ADDON_LOADED(_, addon)
 	S:SkinAce3()
 
@@ -1019,6 +1129,357 @@ function S:AddCallback(eventName, loadFunc)
 	E.RegisterCallback(E, eventName, loadFunc)
 end
 
+
+--Lua functions
+-- local _G = _G
+-- local ipairs = ipairs
+local tremove = table.remove
+S.Blizzard = {}
+S.Blizzard.Regions = {
+	'Left',
+	'Middle',
+	'Right',
+	'Mid',
+	'LeftDisabled',
+	'MiddleDisabled',
+	'RightDisabled',
+	'BorderBottom',
+	'BorderBottomLeft',
+	'BorderBottomRight',
+	'BorderLeft',
+	'BorderRight',
+	'TopLeft',
+	'TopRight',
+	'BottomLeft',
+	'BottomRight',
+	'TopMiddle',
+	'MiddleLeft',
+	'MiddleRight',
+	'BottomMiddle',
+	'MiddleMiddle',
+	'TabSpacer',
+	'TabSpacer1',
+	'TabSpacer2',
+	'_RightSeparator',
+	'_LeftSeparator',
+	'Cover',
+	'Border',
+	'Background',
+	'TopTex',
+	'TopLeftTex',
+	'TopRightTex',
+	'LeftTex',
+	'BottomTex',
+	'BottomLeftTex',
+	'BottomRightTex',
+	'RightTex',
+	'MiddleTex',
+	'Center',
+	'ArtOverlayFrame',
+	'FilligreeOverlay',
+	'PortraitOverlay',
+	'ScrollFrameBorder',
+	'ScrollUpBorder',
+	'ScrollDownBorder'
+}
+function S:HandleBlizzardRegions(frame, name, kill, zero)
+	if not name then
+		name = frame.GetName and frame:GetName()
+	end
+
+	for _, area in pairs(S.Blizzard.Regions) do
+		local object = (name and _G[name .. area]) or frame[area]
+		if object then
+			if kill then
+				object:Kill()
+			elseif zero then
+				object:SetAlpha(0)
+			else
+				object:Hide()
+			end
+		end
+	end
+end
+function S:HandleEditBox(frame)
+	if frame.backdrop then return end
+
+	frame:CreateBackdrop()
+	frame.backdrop:SetFrameLevel(frame:GetFrameLevel())
+
+	S:HandleBlizzardRegions(frame)
+
+	local name = frame.GetName and frame:GetName()
+	if name then
+		local gold, silver, copper = strfind(name, 'Gold'), strfind(name, 'Silver'), strfind(name, 'Copper')
+		if gold or silver or copper then
+			frame.backdrop:Point('TOPLEFT', -4, 0)
+			frame.backdrop:Point('BOTTOMRIGHT')
+		else
+			local popup = strfind(name, 'StaticPopup')
+			frame.backdrop:Point('TOPLEFT', -4, popup and -4 or 0)
+			frame.backdrop:Point('BOTTOMRIGHT', 4, popup and 4 or 0)
+		end
+	end
+end
+
+function S:HandleSearchBox(frame, unskinned)
+	frame:SetTextInsets(16, 20, 0, 0)
+
+	frame.Instructions = frame:CreateFontString(nil, 'ARTWORK', 'GameFontDisableSmall')
+	frame.Instructions:SetText(SEARCH)
+	frame.Instructions:SetPoint('TOPLEFT', frame, 'TOPLEFT', 15, 0)
+	frame.Instructions:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -20, 0)
+	frame.Instructions:SetTextColor(0.35, 0.35, 0.35)
+	frame.Instructions:SetJustifyH('LEFT')
+	frame.Instructions:SetJustifyV('MIDDLE')
+
+	frame.searchIcon = frame:CreateTexture(nil, 'OVERLAY')
+	frame.searchIcon:SetTexture([[Interface\Common\UI-Searchbox-Icon]])
+	frame.searchIcon:SetVertexColor(0.6, 0.6, 0.6)
+	frame.searchIcon:Size(14)
+	frame.searchIcon:Point('LEFT', 0, -2)
+
+	frame.clearButton = CreateFrame('Button', nil, frame)
+	frame.clearButton:Size(14)
+	frame.clearButton:Point('RIGHT', -3, 0)
+
+	frame.clearButton.texture = frame.clearButton:CreateTexture()
+	frame.clearButton.texture:SetTexture([[Interface\FriendsFrame\ClearBroadcastIcon]])
+	frame.clearButton.texture:SetAlpha(0.5)
+	frame.clearButton.texture:Size(16)
+	frame.clearButton.texture:Point('CENTER', 0, 0)
+
+	frame.clearButton:SetScript('OnEnter', function(self) self.texture:SetAlpha(1.0) end)
+	frame.clearButton:SetScript('OnLeave', function(self) self.texture:SetAlpha(0.5) end)
+	frame.clearButton:SetScript('OnMouseDown', function(self) if self:IsEnabled() then self.texture:Point('CENTER', 1, -1) end end)
+	frame.clearButton:SetScript('OnMouseUp', function(self) self.texture:Point('CENTER') end)
+	frame.clearButton:SetScript('OnClick', function(self)
+		local editBox = self:GetParent()
+		editBox:SetText('')
+		editBox:ClearFocus()
+	end)
+
+	frame:SetScript('OnShow', nil)
+	frame:SetScript('OnEditFocusLost', function(self)
+		if self:GetText() == '' then
+			self.searchIcon:SetVertexColor(0.6, 0.6, 0.6)
+			self.clearButton:Hide()
+		end
+	end)
+	frame:SetScript('OnEditFocusGained', function(self)
+		self.searchIcon:SetVertexColor(1.0, 1.0, 1.0)
+		self.clearButton:Show()
+	end)
+	frame:HookScript('OnTextChanged', function(self)
+		if not self:HasFocus() and self:GetText() == '' then
+			self.searchIcon:SetVertexColor(0.6, 0.6, 0.6)
+			self.clearButton:Hide()
+		else
+			self.searchIcon:SetVertexColor(1.0, 1.0, 1.0)
+			self.clearButton:Show()
+		end
+		if self:GetText() == '' then
+			self.Instructions:Show()
+		else
+			self.Instructions:Hide()
+		end
+	end)
+
+	if not unskinned or frame.backdrop then return end
+
+	frame.backdrop = frame:CreateTexture(nil, 'BACKGROUND')
+	frame.backdrop:SetTexture([[Interface\Common\Common-Input-Border]])
+	frame.backdrop:Point('TOPLEFT', -5, 0)
+	frame.backdrop:Point('BOTTOMRIGHT', 2, -12)
+end
+function S:HandleInsetFrame(frame)
+	assert(frame, "doesn't exist!")
+
+	if frame.InsetBorderTop then frame.InsetBorderTop:Hide() end
+	if frame.InsetBorderTopLeft then frame.InsetBorderTopLeft:Hide() end
+	if frame.InsetBorderTopRight then frame.InsetBorderTopRight:Hide() end
+
+	if frame.InsetBorderBottom then frame.InsetBorderBottom:Hide() end
+	if frame.InsetBorderBottomLeft then frame.InsetBorderBottomLeft:Hide() end
+	if frame.InsetBorderBottomRight then frame.InsetBorderBottomRight:Hide() end
+
+	if frame.InsetBorderLeft then frame.InsetBorderLeft:Hide() end
+	if frame.InsetBorderRight then frame.InsetBorderRight:Hide() end
+
+	if frame.Bgs then frame.Bgs:Hide() end
+end
+
+-- All frames that have a Portrait
+function S:HandlePortraitFrame(frame, setBackdrop)
+	assert(frame, "doesn't exist!")
+
+	local name = frame and frame.GetName and frame:GetName()
+	local insetFrame = name and _G[name.."Inset"] or frame.Inset
+	local portraitFrame = name and _G[name.."Portrait"] or frame.Portrait or frame.portrait
+	local portraitFrameOverlay = name and _G[name.."PortraitOverlay"] or frame.PortraitOverlay
+	local artFrameOverlay = name and _G[name.."ArtOverlayFrame"] or frame.ArtOverlayFrame
+	local nineSliceFrame = name and _G[name.."NineSlice"] or frame.NineSlice
+
+	frame:StripTextures()
+
+	if portraitFrame then portraitFrame:SetAlpha(0) end
+	if portraitFrameOverlay then portraitFrameOverlay:SetAlpha(0) end
+	if artFrameOverlay then artFrameOverlay:SetAlpha(0) end
+	if nineSliceFrame then nineSliceFrame:StripTextures() end
+
+	if insetFrame then
+		S:HandleInsetFrame(insetFrame)
+	end
+
+	if frame.CloseButton then
+		S:HandleCloseButton(frame.CloseButton)
+	end
+
+	if setBackdrop then
+		frame:CreateBackdrop("Transparent")
+		frame.backdrop:SetAllPoints()
+	else
+		frame:SetTemplate("Transparent")
+	end
+end
+
+function S:HandleMaxMinFrame(frame)
+	if frame.isSkinned then return end
+	assert(frame, "does not exist.")
+
+	frame:StripTextures(true)
+
+	for name, direction in pairs ({["MaximizeButton"] = "up", ["MinimizeButton"] = "down"}) do
+		local button = frame[name]
+
+		if button then
+			button:Size(26, 26)
+			button:ClearAllPoints()
+			button:Point("CENTER")
+			button:GetHighlightTexture():Kill()
+
+			button:SetScript("OnEnter", function(self)
+				self:GetNormalTexture():SetVertexColor(unpack(E.media.rgbvaluecolor))
+				self:GetPushedTexture():SetVertexColor(unpack(E.media.rgbvaluecolor))
+			end)
+
+			button:SetScript("OnLeave", function(self)
+				self:GetNormalTexture():SetVertexColor(1, 1, 1)
+				self:GetPushedTexture():SetVertexColor(1, 1, 1)
+			end)
+
+			button:SetNormalTexture(E.Media.Textures.ArrowUp)
+			button:GetNormalTexture():SetRotation(S.ArrowRotation[direction])
+
+			button:SetPushedTexture(E.Media.Textures.ArrowUp)
+			button:GetPushedTexture():SetRotation(S.ArrowRotation[direction])
+		end
+	end
+
+	frame.isSkinned = true
+end
+
+function S:HandleRotateButton(btn)
+	if not btn or btn.isSkinned then return end
+
+	btn:SetTemplate()
+
+	btn:Size(btn:GetWidth() - 14, btn:GetHeight() - 14)
+
+	local normTex = btn:GetNormalTexture()
+	local pushTex = btn:GetPushedTexture()
+	local highlightTex = btn:GetHighlightTexture()
+
+	normTex:SetInside()
+	pushTex:SetAllPoints(normTex)
+
+	local name = btn:GetName()
+	if name then
+		normTex:SetTexture("Interface\\Common\\UI-ModelControlPanel")
+		pushTex:SetTexture("Interface\\Common\\UI-ModelControlPanel")
+
+		if string.find(name, "Right") then
+			normTex:SetTexCoord(0.57812500, 0.82812500, 0.28906250, 0.41406250)
+			pushTex:SetTexCoord(0.57812500, 0.82812500, 0.28906250, 0.41406250)
+		else
+			normTex:SetTexCoord(0.01562500, 0.26562500, 0.28906250, 0.41406250)
+			pushTex:SetTexCoord(0.01562500, 0.26562500, 0.28906250, 0.41406250)
+		end
+	else
+		normTex:SetTexCoord(0.3, 0.29, 0.3, 0.65, 0.69, 0.29, 0.69, 0.65)
+		pushTex:SetTexCoord(0.3, 0.29, 0.3, 0.65, 0.69, 0.29, 0.69, 0.65)
+	end
+
+	highlightTex:SetAllPoints(normTex)
+	highlightTex:SetTexture(1, 1, 1, 0.3)
+
+	btn.isSkinned = true
+end
+
+function S:HandleControlButton(button)
+	button:Size(18)
+
+	S:HandleButton(button)
+
+	button.bg:SetAlpha(0)
+	button.icon:SetInside()
+	select(3, button:GetRegions()):Hide()
+end
+
+function S:HandleControlFrame(frame)
+	local name = frame:GetName()
+	frame:StripTextures()
+	frame:Width(58)
+
+	local rightButton = _G[name.."RotateRightButton"]
+	local resetButton = _G[name.."RotateResetButton"]
+
+	S:HandleControlButton(_G[name.."RotateLeftButton"])
+	S:HandleControlButton(rightButton)
+	S:HandleControlButton(resetButton)
+
+	rightButton:Point("LEFT", "$parentRotateLeftButton", "RIGHT", 2, 0)
+	resetButton:Point("LEFT", "$parentRotateRightButton", "RIGHT", 2, 0)
+end
+
+function S:RemoveCallback(eventName)
+	if not eventName or type(eventName) ~= "string" then
+		E:Print("Invalid argument #1 to S:RemoveCallback (string expected)")
+		return
+	elseif not self.nonAddonCallbacks[eventName] then
+		E:Print("Invalid 'eventName' #1 to S:RemoveCallback ", eventName)
+		return
+	end
+
+	self.nonAddonCallbacks[eventName] = nil
+	for index, event in ipairs(self.nonAddonCallbacks.CallPriority) do
+		if event == eventName then
+			tremove(self.nonAddonCallbacks.CallPriority, index)
+		end
+	end
+	E.UnregisterCallback(S, eventName)
+end
+
+function S:RemoveCallbackForAddon(addonName, eventName)
+	if not addonName or type(addonName) ~= "string" then
+		E:Print("Invalid argument #1 to S:RemoveCallbackForAddon (string expected)")
+		return
+	elseif not self.addonCallbacks[addonName] then
+		E:Print("Invalid 'addonName' #1 to S:RemoveCallbackForAddon ", addonName)
+		return
+	end
+
+	for index, event in ipairs(self.addonCallbacks[addonName].CallPriority) do
+		if event == eventName then
+			tremove(self.addonCallbacks[addonName].CallPriority, index)
+		end
+	end
+	if #self.addonCallbacks[addonName].CallPriority == 0 then
+		self.addonCallbacks[addonName] = nil
+	end
+	E.UnregisterCallback(S, eventName)
+end
+
 function S:SkinAce3()
 	S:HookAce3(LibStub("AceGUI-3.0", true))
 	S:Ace3_SkinTooltip(LibStub("AceConfigDialog-3.0", true))
@@ -1034,6 +1495,20 @@ function S:Initialize()
 	self.hitRectQueue = {}
 
 	S:SkinAce3()
+
+	-- ранняя обработка скинов (заполняется до загрузки ElvUI из файла Ace3)
+	if S.db.ace3.enable and S.EarlyAceWidgets then
+		for _, n in next, S.EarlyAceWidgets do
+			if n.SetLayout then
+				S:Ace3_RegisterAsContainer(n)
+			else
+				S:Ace3_RegisterAsWidget(n)
+			end
+		end
+		for _, n in next, S.EarlyAceTooltips do
+			S:Ace3_SkinTooltip(LibStub(n, true))
+		end
+	end
 
 	--Fire event for all skins that doesn't rely on a Blizzard addon
 	for index, event in ipairs(self.nonAddonCallbacks.CallPriority) do
