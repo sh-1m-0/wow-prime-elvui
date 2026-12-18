@@ -9,6 +9,132 @@ local format, match, gsub, strsplit = string.format, string.match, string.gsub, 
 
 local GetSpellInfo = GetSpellInfo
 
+local NP_CUSTOMTEXT_GROUPS = {}
+local function NP_CreateCustomTextGroup(unit, group, objectName)
+	if not (group and group.args and group.args.customText and group.args.customText.args) then return end
+	if group.args.customText.args[objectName] then
+		group.args.customText.args[objectName].hidden = nil
+		return
+	end
+
+	group.args.customText.args[objectName] = {
+		order = -1,
+		type = "group",
+		name = objectName,
+		get = function(info)
+			local ct = E.db.nameplates.units[unit] and E.db.nameplates.units[unit].customTexts and E.db.nameplates.units[unit].customTexts[objectName]
+			return ct and ct[info[#info]]
+		end,
+		set = function(info, value)
+			E.db.nameplates.units[unit].customTexts = E.db.nameplates.units[unit].customTexts or {}
+			E.db.nameplates.units[unit].customTexts[objectName] = E.db.nameplates.units[unit].customTexts[objectName] or {}
+			E.db.nameplates.units[unit].customTexts[objectName][info[#info]] = value
+			NP:ConfigureAll()
+		end,
+		args = {
+			header = {
+				order = 1,
+				type = "header",
+				name = objectName
+			},
+			delete = {
+				order = 2,
+				type = "execute",
+				name = L["DELETE"],
+				func = function()
+					group.args.customText.args[objectName] = nil
+					if E.db.nameplates.units[unit] and E.db.nameplates.units[unit].customTexts then
+						E.db.nameplates.units[unit].customTexts[objectName] = nil
+					end
+					NP:ConfigureAll()
+				end
+			},
+			enable = {
+				order = 3,
+				type = "toggle",
+				name = L["Enable"]
+			},
+			font = {
+				order = 4,
+				type = "select",
+				dialogControl = "LSM30_Font",
+				name = L["Font"],
+				values = AceGUIWidgetLSMlists.font
+			},
+			size = {
+				order = 5,
+				type = "range",
+				name = L["FONT_SIZE"],
+				min = 6, max = 32, step = 1
+			},
+			fontOutline = {
+				order = 6,
+				type = "select",
+				name = L["Font Outline"],
+				values = C.Values.FontFlags
+			},
+			justifyH = {
+				order = 7,
+				type = "select",
+				name = L["JustifyH"],
+				values = {
+					CENTER = L["Center"],
+					LEFT = L["Left"],
+					RIGHT = L["Right"]
+				}
+			},
+			attachTextTo = {
+				order = 8,
+				type = "select",
+				name = L["Attach Text To"],
+				values = {
+					Health = L["Health"],
+					Nameplate = L["Nameplate"],
+					CastBar = L["Cast Bar"]
+				}
+			},
+			xOffset = {
+				order = 9,
+				type = "range",
+				name = L["X-Offset"],
+				min = -400, max = 400, step = 1
+			},
+			yOffset = {
+				order = 10,
+				type = "range",
+				name = L["Y-Offset"],
+				min = -400, max = 400, step = 1
+			},
+			text_format = {
+				order = 100,
+				type = "input",
+				width = "full",
+				name = L["Text Format"],
+				desc = L["TEXT_FORMAT_DESC"]
+			}
+		}
+	}
+end
+
+function E:RefreshNamePlateCustomTextsConfigs()
+	for unit, group in pairs(NP_CUSTOMTEXT_GROUPS) do
+		local args = group and group.args and group.args.customText and group.args.customText.args
+		if args then
+			for key in pairs(args) do
+				if key ~= "header" and key ~= "createCustomText" then
+					args[key] = nil
+				end
+			end
+			local customTexts = E.db.nameplates and E.db.nameplates.units and E.db.nameplates.units[unit] and E.db.nameplates.units[unit].customTexts
+			if customTexts then
+				for objectName in pairs(customTexts) do
+					NP_CreateCustomTextGroup(unit, group, objectName)
+				end
+			end
+		end
+	end
+end
+
 local positionValues = {
 	BOTTOMLEFT = "BOTTOMLEFT",
 	BOTTOMRIGHT = "BOTTOMRIGHT",
@@ -3388,6 +3514,69 @@ local function GetUnitSettings(unit, name)
 				}
 			}
 		}
+	end
+
+	group.args.customText = {
+		order = 90,
+		type = "group",
+		name = L["Custom Texts"],
+		args = {
+			header = {
+				order = 1,
+				type = "header",
+				name = L["Custom Texts"]
+			},
+			createCustomText = {
+				order = 2,
+				type = "input",
+				width = "full",
+				name = E.NewSign..L["Create Custom Text"],
+				desc = L["This option allows you to create custom texts on NamePlates using ElvUI tags (e.g. [namecolor][name:short] [health:percent])."],
+				get = function() return "" end,
+				set = function(_, textName)
+					if not textName or textName == "" then return end
+
+					if E.db.nameplates.units[unit] then
+						for object in pairs(E.db.nameplates.units[unit]) do
+							if type(object) == "string" and object:lower() == textName:lower() then
+								E:Print(L["The name you have selected is already in use by another element."])
+								return
+							end
+						end
+					end
+
+					E.db.nameplates.units[unit].customTexts = E.db.nameplates.units[unit].customTexts or {}
+					for key in pairs(E.db.nameplates.units[unit].customTexts) do
+						if key:lower() == textName:lower() then
+							E:Print(L["The name you have selected is already in use by another element."])
+							return
+						end
+					end
+
+					E.db.nameplates.units[unit].customTexts[textName] = {
+						text_format = "",
+						size = E.db.nameplates.fontSize or 11,
+						font = E.db.nameplates.font or E.db.general.font,
+						xOffset = 0,
+						yOffset = 0,
+						justifyH = "CENTER",
+						fontOutline = E.db.nameplates.fontOutline or "OUTLINE",
+						attachTextTo = "Health",
+						enable = true
+					}
+
+					NP_CreateCustomTextGroup(unit, group, textName)
+					NP:ConfigureAll()
+				end
+			}
+		}
+	}
+
+	NP_CUSTOMTEXT_GROUPS[unit] = group
+	if E.db.nameplates.units[unit] and E.db.nameplates.units[unit].customTexts then
+		for objectName in pairs(E.db.nameplates.units[unit].customTexts) do
+			NP_CreateCustomTextGroup(unit, group, objectName)
+		end
 	end
 
 	ORDER = ORDER + 2

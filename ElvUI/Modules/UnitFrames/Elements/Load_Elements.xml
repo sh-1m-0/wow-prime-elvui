@@ -31,4 +31,6 @@
 	<Script file="Threat.lua"/>
 	<Script file="Trinket.lua"/>
 	<Script file="ParagonTag.lua"/>
+	<Script file="EnergyManaRegen.lua"/>
+	<Script file="PowerCostDisplay.lua"/>
 </Ui>

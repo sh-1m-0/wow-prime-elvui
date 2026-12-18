@@ -25,10 +25,15 @@ S:AddCallback("Skin_Tooltip", function()
 		WorldMapTooltip,
 		WorldMapCompareTooltip1,
 		WorldMapCompareTooltip2,
-		WorldMapCompareTooltip3
+		WorldMapCompareTooltip3,
+		E.ConfigTooltip,
+		_G.ElvUI_ConfigTooltip,
+		_G.AceConfigDialogTooltip
 	}
-	for _, tt in ipairs(tooltips) do
-		TT:SecureHookScript(tt, "OnShow", "SetStyle")
+	for _, tt in pairs(tooltips) do
+		if tt and not TT:IsHooked(tt, "OnShow") then
+			TT:SecureHookScript(tt, "OnShow", "SetStyle")
+		end
 	end
 
 	GameTooltipStatusBar:SetStatusBarTexture(E.media.normTex)

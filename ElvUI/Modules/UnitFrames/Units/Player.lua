@@ -55,6 +55,8 @@ function UF:Construct_PlayerFrame(frame)
 	frame.PvPIndicator = self:Construct_PvPIcon(frame)
 	frame.Fader = self:Construct_Fader()
 	frame.Cutaway = self:Construct_Cutaway(frame)
+	frame.EnergyManaRegen = self:Construct_EnergyManaRegen(frame)
+	frame.PowerCostDisplay = self:Construct_PowerCostDisplay(frame)
 	frame.customTexts = {}
 
 	frame:Point("BOTTOMLEFT", E.UIParent, "BOTTOM", -413, 68) --Set to default position
@@ -186,6 +188,10 @@ function UF:Update_PlayerFrame(frame, db)
 	UF:Configure_PVPIcon(frame)
 
 	UF:Configure_RaidRoleIcons(frame)
+
+	--EnergyManaRegen & PowerCostDisplay
+	UF:Configure_EnergyManaRegen(frame)
+	UF:Configure_PowerCostDisplay(frame)
 
 	--CustomTexts
 	UF:Configure_CustomTexts(frame)
