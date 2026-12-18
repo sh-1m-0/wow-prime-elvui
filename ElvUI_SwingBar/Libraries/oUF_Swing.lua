@@ -28,8 +28,8 @@ local function SwingStopped(element)
 end
 
 local OnDurationUpdate
+local checkElapsed, slamElapsed, slamTime = 0, 0, 0
 do
-	local checkElapsed, slamElapsed, slamTime = 0, 0, 0
 	local slam = GetSpellInfo(1464)
 
 	function OnDurationUpdate(self, elapsed)
@@ -119,7 +119,7 @@ local function MeleeChange(self, _, unit)
 			element.Offhand.speed = offSpeed
 
 			element.Offhand:Show()
-			element.Offhand:SetMinMaxValues(element.Offhand.min - now, element.Mainhand.max - now)
+			element.Offhand:SetMinMaxValues(element.Offhand.min - now, element.Offhand.max - now)
 			element.Offhand:SetScript("OnUpdate", OnDurationUpdate)
 		else
 			element.Twohand.min = GetTime()
@@ -328,12 +328,15 @@ local function NoCombatHide(self)
 	local element = self.Swing
 
 	for _, Bar in pairs({element.Twohand, element.Mainhand, element.Offhand}) do
+		-- Hidden bars resume OnUpdate when the options preview shows them again.
+		Bar:SetScript("OnUpdate", nil)
 		Bar:Hide()
 	end
 
 	element:Hide()
-
-	meleeing, ranging = false, false
+	element.testMode = nil
+	meleeing, ranging, lastHit = false, false, nil
+	checkElapsed, slamElapsed, slamTime = 0, 0, 0
 end
 
 local function ToggleTestMode(self)
@@ -396,7 +399,7 @@ local function Disable(self)
 		self:UnregisterEvent("PLAYER_REGEN_ENABLED", NoCombatHide)
 		self:UnregisterEvent("PLAYER_REGEN_DISABLED", ToggleTestMode)
 
-		element:Hide()
+		NoCombatHide(self)
 	end
 end
 
