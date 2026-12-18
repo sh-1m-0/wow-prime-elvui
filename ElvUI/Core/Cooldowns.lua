@@ -200,7 +200,7 @@ end
 
 E.RegisteredCooldowns = {}
 function E:OnSetCooldown(start, duration)
-	if (not self.forceDisabled) and (start and duration) and (duration > MIN_DURATION) then
+	if (not self.forceDisabled) and (not self.noCooldownCount) and (start and duration) and (duration > MIN_DURATION) then
 		local timer = self.timer or E:CreateCooldownTimer(self)
 		timer.start = start
 		timer.duration = duration
@@ -317,4 +317,74 @@ function E:UpdateCooldownSettings(module)
 		E:UpdateCooldownSettings("unitframe")
 		E:UpdateCooldownSettings("auras")
 	end
+end
+
+-- TellMeWhen (TMW) integration: apply ElvUI cooldown timers to all TMW icons
+do
+	local IsAddOnLoaded = IsAddOnLoaded
+	local _G = _G
+	local tmwHooked = false
+
+	local function RegisterTMWCooldown(cd)
+		if not cd or IsAddOnLoaded("OmniCC") then return end
+
+		if not cd.isRegisteredCooldown then
+			E:RegisterCooldown(cd)
+			cd:HookScript("OnHide", function(self)
+				if self.timer then
+					E:Cooldown_StopTimer(self.timer)
+				end
+			end)
+		end
+
+		cd.forceDisabled = cd.noCooldownCount and true or nil
+		if cd.forceDisabled and cd.timer then
+			E:Cooldown_StopTimer(cd.timer)
+		end
+	end
+
+	local function HookTMWIcon(_, icon)
+		if type(icon) == "table" and icon.cooldown then
+			RegisterTMWCooldown(icon.cooldown)
+		end
+	end
+
+	local function ScanExistingTMWIcons()
+		if IsAddOnLoaded("OmniCC") then return end
+		local maxGroups = (_G.TELLMEWHEN_MAXGROUPS or 10)
+		local maxRows = (_G.TELLMEWHEN_MAXROWS or 7)
+		for g = 1, maxGroups do
+			if _G["TellMeWhen_Group" .. g] then
+				for i = 1, maxRows * maxRows do
+					local icon = _G["TellMeWhen_Group" .. g .. "_Icon" .. i]
+					if icon and icon.cooldown then
+						RegisterTMWCooldown(icon.cooldown)
+					end
+				end
+			end
+		end
+	end
+
+	local function SetupTMWCooldowns()
+		if tmwHooked or IsAddOnLoaded("OmniCC") then return end
+		local TMW = _G.TMW
+		if not TMW then return end
+
+		tmwHooked = true
+		if TMW.Icon_Update then
+			hooksecurefunc(TMW, "Icon_Update", HookTMWIcon)
+		end
+		ScanExistingTMWIcons()
+	end
+
+	local tmwLoader = CreateFrame("Frame")
+	tmwLoader:RegisterEvent("PLAYER_ENTERING_WORLD")
+	tmwLoader:RegisterEvent("ADDON_LOADED")
+	tmwLoader:SetScript("OnEvent", function(_, event, addon)
+		if event == "ADDON_LOADED" and addon ~= "TellMeWhen" then return end
+		SetupTMWCooldowns()
+		if tmwHooked then
+			ScanExistingTMWIcons()
+		end
+	end)
 end

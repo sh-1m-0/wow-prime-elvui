@@ -19,11 +19,240 @@ S:AddCallback("Skin_LFD", function()
 	LFDQueueFrame.backdrop:Point("TOPLEFT", 11, -12)
 	LFDQueueFrame.backdrop:Point("BOTTOMRIGHT", -3, 4)
 
+	local layingOutTabs = false
+	local knownLFDTabNames = {
+		"LFDParentFrameTab1",
+		"LFDParentFrameTab3",
+		"PrimeLFDTabMythicPlus",
+		"LFDParentFrameTab2",
+		"LFDParentFrameTab4",
+		"LFDParentFrameTab5",
+		"LFDParentFrameTab6",
+		"PrimeNativeChallengesTab",
+	}
+
+	local LayoutLFDTabs
+
+	local function IsTabSelected(tab)
+		if not tab then return false end
+		if tab.GetID and LFDParentFrame and LFDParentFrame.selectedTab then
+			local id = tab:GetID()
+			if id and id > 0 and id == LFDParentFrame.selectedTab then
+				return true
+			end
+		end
+		if tab.IsEnabled and tab:IsEnabled() == 0 then
+			return true
+		end
+		local name = tab.GetName and tab:GetName()
+		local leftDis = name and _G[name.."LeftDisabled"]
+		if leftDis and leftDis:IsShown() then
+			return true
+		end
+		return false
+	end
+
+	local function StripLFDTabArt(tab)
+		local name = tab.GetName and tab:GetName()
+		if name then
+			local parts = {
+				"LeftDisabled", "MiddleDisabled", "RightDisabled",
+				"Left", "Middle", "Right",
+				"HighlightTexture", "LeftHighlight", "MiddleHighlight", "RightHighlight",
+			}
+			for i = 1, #parts do
+				local region = _G[name..parts[i]]
+				if region then
+					if region.SetTexture then region:SetTexture(nil) end
+					if region.SetAlpha then region:SetAlpha(0) end
+				end
+			end
+		end
+		tab:StripTextures()
+		if tab.GetNormalTexture and tab:GetNormalTexture() then tab:GetNormalTexture():SetTexture(nil) end
+		if tab.GetPushedTexture and tab:GetPushedTexture() then tab:GetPushedTexture():SetTexture(nil) end
+		if tab.GetDisabledTexture and tab:GetDisabledTexture() then tab:GetDisabledTexture():SetTexture(nil) end
+		if tab.GetHighlightTexture and tab:GetHighlightTexture() then tab:GetHighlightTexture():SetTexture(nil) end
+	end
+
+	local function UpdateLFDTabVisual(tab, hovered)
+		if not tab or not tab.backdrop then return end
+		StripLFDTabArt(tab)
+		local selected = IsTabSelected(tab)
+		if selected or hovered then
+			tab.backdrop:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
+		else
+			tab.backdrop:SetBackdropBorderColor(unpack(E.media.bordercolor))
+		end
+
+		local name = tab.GetName and tab:GetName()
+		local fs = (name and _G[name.."Text"]) or (tab.GetFontString and tab:GetFontString())
+		if fs then
+			fs:ClearAllPoints()
+			fs:Point("CENTER", tab, "CENTER", 0, 0)
+			if selected then
+				fs:SetTextColor(1, 1, 1)
+			else
+				fs:SetTextColor(1, 0.82, 0)
+			end
+		end
+	end
+
+	local function SkinLFDTab(tab)
+		if not tab then return end
+		StripLFDTabArt(tab)
+
+		if not tab._elvLFDTabSkinned then
+			tab._elvLFDTabSkinned = true
+			if not tab.backdrop then
+				tab:CreateBackdrop("Default", true)
+			end
+			tab.backdrop:ClearAllPoints()
+			tab.backdrop:SetInside(tab, 0, 0)
+			tab:SetHitRectInsets(0, 0, 0, 0)
+
+			tab:HookScript("OnEnter", function(self) UpdateLFDTabVisual(self, true) end)
+			tab:HookScript("OnLeave", function(self) UpdateLFDTabVisual(self, false) end)
+			tab:HookScript("OnClick", function()
+				LayoutLFDTabs()
+				E:Delay(0.02, LayoutLFDTabs)
+			end)
+			tab:HookScript("OnShow", function()
+				if not layingOutTabs then
+					E:Delay(0.02, LayoutLFDTabs)
+				end
+			end)
+		end
+
+		local baseLevel = (LFDParentFrame and LFDParentFrame:GetFrameLevel()) or 1
+		tab:SetFrameLevel(baseLevel + 10)
+		if tab.backdrop then
+			tab.backdrop:SetFrameLevel(math.max(1, tab:GetFrameLevel() - 1))
+		end
+		UpdateLFDTabVisual(tab, false)
+	end
+
+	local function CollectLFDTabs()
+		local tabs, seen = {}, {}
+		for i = 1, #knownLFDTabNames do
+			local tab = _G[knownLFDTabNames[i]]
+			if tab and not seen[tab] then
+				seen[tab] = true
+				tabs[#tabs + 1] = tab
+			end
+		end
+		if LFDParentFrame then
+			local children = { LFDParentFrame:GetChildren() }
+			for i = 1, #children do
+				local child = children[i]
+				if child and not seen[child] and child.IsObjectType and child:IsObjectType("Button") then
+					local name = child.GetName and child:GetName() or ""
+					if string.find(name, "Tab", 1, true) then
+						seen[child] = true
+						tabs[#tabs + 1] = child
+					end
+				end
+			end
+		end
+		return tabs
+	end
+
+	LayoutLFDTabs = function()
+		if layingOutTabs or not LFDParentFrame then return end
+		layingOutTabs = true
+
+		local allTabs = CollectLFDTabs()
+		local visibleTabs = {}
+		for i = 1, #allTabs do
+			local tab = allTabs[i]
+			SkinLFDTab(tab)
+			if tab:IsShown() then
+				visibleTabs[#visibleTabs + 1] = tab
+			end
+		end
+
+		local count = #visibleTabs
+		if count > 0 then
+			local gap = 3
+			local parentW = LFDParentFrame:GetWidth()
+			local maxWidth = (parentW and parentW > 120) and (parentW - 14) or 327
+
+			local widths, totalW = {}, 0
+			for i = 1, count do
+				local tab = visibleTabs[i]
+				local name = tab.GetName and tab:GetName()
+				local fs = (name and _G[name.."Text"]) or (tab.GetFontString and tab:GetFontString())
+				local tw = (fs and fs:GetStringWidth()) or 70
+				local w = math.max(math.floor(tw + 20 + 0.5), 76)
+				widths[i] = w
+				totalW = totalW + w
+			end
+			totalW = totalW + gap * (count - 1)
+
+			if totalW > maxWidth then
+				local overflow = totalW - maxWidth
+				local perTab = math.ceil(overflow / count)
+				for i = 1, count do
+					widths[i] = math.max(54, widths[i] - perTab)
+				end
+			elseif count <= 4 and totalW < maxWidth then
+				local extra = math.floor((maxWidth - totalW) / count)
+				local rem = (maxWidth - totalW) - extra * count
+				for i = 1, count do
+					widths[i] = widths[i] + extra + (i <= rem and 1 or 0)
+				end
+			end
+
+			-- Anchor every tab directly to LFDParentFrame (not LFDQueueFrame.backdrop and
+			-- never to each other) so switching tabs or hiding LFDQueueFrame never shifts them
+			-- and Custom_WaveTrial_UI's Tab2->Tab3 anchoring can never hit a dependency cycle.
+			local xOffset = 11
+			for i = 1, count do
+				local tab = visibleTabs[i]
+				tab:Size(widths[i], 26)
+				tab:ClearAllPoints()
+				tab:Point("TOPLEFT", LFDParentFrame, "BOTTOMLEFT", xOffset, 2)
+				UpdateLFDTabVisual(tab, false)
+				xOffset = xOffset + widths[i] + gap
+			end
+		end
+
+		layingOutTabs = false
+	end
+
 	S:HookScript(LFDParentFrame, "OnShow", function(self)
-		S:SetUIPanelWindowInfo(self, "width", 341)
-		S:SetBackdropHitRect(self, LFDQueueFrame.backdrop)
-		S:Unhook(self, "OnShow")
+		if not self._elvLFDSizeSet then
+			self._elvLFDSizeSet = true
+			S:SetUIPanelWindowInfo(self, "width", 341)
+			S:SetBackdropHitRect(self, LFDQueueFrame.backdrop)
+		end
+		LayoutLFDTabs()
+		E:Delay(0.02, LayoutLFDTabs)
+		E:Delay(0.1, LayoutLFDTabs)
 	end)
+
+	hooksecurefunc("PanelTemplates_UpdateTabs", function(frame)
+		if frame == LFDParentFrame then
+			LayoutLFDTabs()
+		end
+	end)
+	hooksecurefunc("PanelTemplates_TabResize", function(tab)
+		if tab and tab:GetParent() == LFDParentFrame then
+			LayoutLFDTabs()
+		end
+	end)
+	hooksecurefunc("PanelTemplates_SelectTab", function(tab)
+		if tab and tab:GetParent() == LFDParentFrame then
+			LayoutLFDTabs()
+		end
+	end)
+	hooksecurefunc("PanelTemplates_DeselectTab", function(tab)
+		if tab and tab:GetParent() == LFDParentFrame then
+			LayoutLFDTabs()
+		end
+	end)
+
+	LayoutLFDTabs()
 
 	S:HandleCloseButton((LFDParentFrame:GetChildren()), LFDQueueFrame.backdrop)
 

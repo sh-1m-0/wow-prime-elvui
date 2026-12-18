@@ -81,6 +81,14 @@ E.Options.args.general = {
 					get = function(info) return E.global.general.ignoreScalePopup end,
 					set = function(info, value) E.global.general.ignoreScalePopup = value end
 				},
+				loginmessage = {
+					order = 5.1,
+					type = "toggle",
+					name = L["Login Message"],
+					desc = L["Enable the login message."],
+					get = function(info) return E.db.general.loginmessage end,
+					set = function(info, value) E.db.general.loginmessage = value end
+				},
 				pixelPerfect = {
 					order = 6,
 					type = "toggle",
@@ -647,6 +655,44 @@ E.Options.args.general = {
 					set = function(info, value)
 						E.db.general[info[#info]] = value
 						Blizzard:UpdateVehicleFrame()
+					end
+				},
+				moveFramesHeader = {
+					order = 9,
+					type = "header",
+					name = GetLocale() == "ruRU" and "Перемещение окон интерфейса" or "Movable Windows"
+				},
+				moveBlizzFrames = {
+					order = 10,
+					type = "toggle",
+					name = GetLocale() == "ruRU" and "Перемещать все окна (Alt + ЛКМ)" or "Move All Windows (Alt + Left-Click)",
+					desc = GetLocale() == "ruRU"
+						and "Позволяет перетаскивать окна интерфейса (персонаж, гильдия, поиск подземелий, аукцион, книга заклинаний, почта и др.), зажав Alt + ЛКМ. Нажмите Alt + ПКМ по окну, чтобы вернуть его на стандартное место."
+						or "Allows dragging interface windows while holding Alt + Left-Click. Press Alt + Right-Click on a window to reset it to its default position.",
+					set = function(info, value)
+						E.db.general[info[#info]] = value
+						Blizzard:UpdateMoveFrames()
+					end
+				},
+				moveBlizzFramesRemember = {
+					order = 11,
+					type = "toggle",
+					name = GetLocale() == "ruRU" and "Запоминать позиции окон" or "Remember Window Positions",
+					desc = GetLocale() == "ruRU"
+						and "Сохраняет новые позиции перемещённых окон между открытиями и перезаходами в игру."
+						or "Saves moved window positions across sessions and reopenings.",
+					disabled = function() return not E.db.general.moveBlizzFrames end
+				},
+				resetMovedBlizzFrames = {
+					order = 12,
+					type = "execute",
+					name = GetLocale() == "ruRU" and "Сбросить позиции окон" or "Reset Window Positions",
+					desc = GetLocale() == "ruRU"
+						and "Возвращает все перемещённые окна интерфейса на стандартные места."
+						or "Resets all moved interface windows back to their default positions.",
+					disabled = function() return not E.db.general.moveBlizzFrames end,
+					func = function()
+						Blizzard:ResetMovedBlizzFrames()
 					end
 				}
 			}

@@ -3,6 +3,7 @@ local LSM = E.Libs.LSM
 local M = [[Interface\AddOns\ElvUI\Media\]]
 
 function E:TextureString(texString, dataString)
+	if not texString then return "" end
 	return "|T"..texString..(dataString or "").."|t"
 end
 
@@ -93,7 +94,8 @@ E.Media = {
 		Expressway = M..[[Fonts\Expressway.ttf]],
 		Homespun = M..[[Fonts\Homespun.ttf]],
 		Invisible = M..[[Fonts\Invisible.ttf]],
-		PTSansNarrow = M..[[Fonts\PTSansNarrow.ttf]]
+		PTSansNarrow = M..[[Fonts\PTSansNarrow.ttf]],
+		Magistral = M..[[Fonts\Magistral.ttf]]
 	},
 	Sounds = {
 		AwwCrap = M..[[Sounds\AwwCrap.ogg]],
@@ -195,9 +197,15 @@ E.Media = {
 		Leader = M..[[Textures\Leader.tga]],
 		LevelUpTex = M..[[Textures\LevelUpTex.blp]],
 		Logo = M..[[Textures\Logo.tga]],
+		LogoBottom = M..[[Textures\LogoBottom.tga]],
+		LogoBottomSmall = M..[[Textures\LogoBottomSmall.tga]],
+		LogoTop = M..[[Textures\LogoTop.tga]],
+		LogoTopSmall = M..[[Textures\LogoTopSmall.tga]],
+		Resize2 = M..[[Textures\Resize2.tga]],
 		Mail = M..[[Textures\Mail.tga]],
 		Melli = M..[[Textures\Melli.tga]],
 		Minimalist = M..[[Textures\Minimalist.tga]],
+		HealBot14 = M..[[Textures\HealBot14.tga]],
 		Minus = M..[[Textures\Minus.tga]],
 		MinusButton = M..[[Textures\MinusButton.tga]],
 		Nameplates = M..[[Textures\Nameplates.blp]],
@@ -231,6 +239,7 @@ LSM:Register("font", "Action Man", E.Media.Fonts.ActionMan)
 LSM:Register("font", "Expressway", E.Media.Fonts.Expressway, LSM.LOCALE_BIT_ruRU + LSM.LOCALE_BIT_western)
 LSM:Register("font", "PT Sans Narrow", E.Media.Fonts.PTSansNarrow, LSM.LOCALE_BIT_ruRU + LSM.LOCALE_BIT_western)
 LSM:Register("font", "Homespun", E.Media.Fonts.Homespun, LSM.LOCALE_BIT_ruRU + LSM.LOCALE_BIT_western)
+LSM:Register("font", "Magistral", E.Media.Fonts.Magistral, LSM.LOCALE_BIT_ruRU + LSM.LOCALE_BIT_western)
 LSM:Register("sound", "ElvUI Aska", E.Media.Sounds.SndIncMsg)
 LSM:Register("sound", "Awww Crap", E.Media.Sounds.AwwCrap)
 LSM:Register("sound", "BBQ Ass", E.Media.Sounds.BbqAss)
@@ -242,6 +251,7 @@ LSM:Register("sound", "Stop Running", E.Media.Sounds.StopRunningSlimeBall)
 LSM:Register("sound", "Warning", E.Media.Sounds.Warning)
 LSM:Register("sound", "Whisper Alert", E.Media.Sounds.Whisper)
 LSM:Register("statusbar", "Melli", E.Media.Textures.Melli)
+LSM:Register("statusbar", "HealBot 14", E.Media.Textures.HealBot14)
 LSM:Register("statusbar", "ElvUI Gloss", E.Media.Textures.NormTex)
 LSM:Register("statusbar", "ElvUI Norm", E.Media.Textures.NormTex2)
 LSM:Register("statusbar", "Minimalist", E.Media.Textures.Minimalist)

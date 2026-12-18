@@ -231,6 +231,14 @@ function DT:AssignPanelToDataText(panel, data)
 	else
 		panel:SetScript("OnLeave", DT.Data_OnLeave)
 	end
+
+	if data.onMouseWheel then
+		panel:EnableMouseWheel(1)
+		panel:SetScript("OnMouseWheel", function(p, delta)
+			if E.db.datatexts.noCombatHover and InCombatLockdown() then return end
+			data.onMouseWheel(p, delta)
+		end)
+	end
 end
 
 function DT:LoadDataTexts()
@@ -255,6 +263,8 @@ function DT:LoadDataTexts()
 			panel.dataPanels[pointIndex]:SetScript("OnEnter", nil)
 			panel.dataPanels[pointIndex]:SetScript("OnLeave", nil)
 			panel.dataPanels[pointIndex]:SetScript("OnClick", nil)
+			panel.dataPanels[pointIndex]:SetScript("OnMouseWheel", nil)
+			panel.dataPanels[pointIndex]:EnableMouseWheel(false)
 			panel.dataPanels[pointIndex].text:FontTemplate(fontTemplate, self.db.fontSize, self.db.fontOutline)
 			panel.dataPanels[pointIndex].text:SetWordWrap(self.db.wordWrap)
 			panel.dataPanels[pointIndex].text:SetText(nil)
@@ -303,7 +313,7 @@ end
 	onLeaveFunc - function to fire OnLeave, if not provided one will be set for you that hides the tooltip.
 	localizedName - localized name of the datetext
 ]]
-function DT:RegisterDatatext(name, events, eventFunc, updateFunc, clickFunc, onEnterFunc, onLeaveFunc, localizedName)
+function DT:RegisterDatatext(name, events, eventFunc, updateFunc, clickFunc, onEnterFunc, onLeaveFunc, localizedName, onMouseWheelFunc)
 	if name then
 		DT.RegisteredDataTexts[name] = {}
 	else
@@ -337,6 +347,10 @@ function DT:RegisterDatatext(name, events, eventFunc, updateFunc, clickFunc, onE
 
 	if localizedName and type(localizedName) == "string" then
 		DT.RegisteredDataTexts[name].localizedName = localizedName
+	end
+
+	if onMouseWheelFunc and type(onMouseWheelFunc) == "function" then
+		DT.RegisteredDataTexts[name].onMouseWheel = onMouseWheelFunc
 	end
 end
 

@@ -85,9 +85,56 @@ S:AddCallbackForAddon("TellMeWhen", "TellMeWhen", function()
 		end
 	end
 
-	if TELLMEWHEN_VERSION == "1.2.4" then
-		hooksecurefunc("TellMeWhen_Group_Update", GroupUpdate_124)
-	else
-		hooksecurefunc("TellMeWhen_Group_Update", GroupUpdate)
+	local function GroupUpdate_TMW3(_, groupID)
+		local group = groupID and _G["TellMeWhen_Group" .. groupID]
+		if not group or not group.Enabled then return end
+		local rows = group.Rows or 0
+		local cols = group.Columns or 0
+		local groupName = group.groupName or ("TellMeWhen_Group" .. groupID)
+
+		for row = 1, rows do
+			for column = 1, cols do
+				local iconID = (row - 1) * cols + column
+				local iconName = groupName .. "_Icon" .. iconID
+				local icon = _G[iconName]
+				if icon and not icon.isSkinned then
+					icon:StyleButton()
+					icon:SetTemplate("Default")
+
+					local bgRegion = icon:GetRegions()
+					if bgRegion and bgRegion.SetTexture then
+						bgRegion:SetTexture(nil)
+					end
+
+					local tex = icon.texture or _G[iconName .. "Icon"] or _G[iconName .. "Texture"]
+					if tex then
+						tex:SetTexCoord(unpack(E.TexCoords))
+						tex:SetInside()
+					end
+
+					local count = icon.countText or _G[iconName .. "Count"]
+					if count and count.FontTemplate then
+						count:FontTemplate()
+					end
+
+					local cd = icon.cooldown or _G[iconName .. "Cooldown"]
+					if cd then
+						E:RegisterCooldown(cd)
+					end
+
+					icon.isSkinned = true
+				end
+			end
+		end
+	end
+
+	if type(_G.TellMeWhen_Group_Update) == "function" then
+		if TELLMEWHEN_VERSION == "1.2.4" then
+			hooksecurefunc("TellMeWhen_Group_Update", GroupUpdate_124)
+		else
+			hooksecurefunc("TellMeWhen_Group_Update", GroupUpdate)
+		end
+	elseif type(_G.TMW) == "table" and type(_G.TMW.Group_Update) == "function" then
+		hooksecurefunc(_G.TMW, "Group_Update", GroupUpdate_TMW3)
 	end
 end)

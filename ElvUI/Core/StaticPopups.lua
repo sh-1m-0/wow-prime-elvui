@@ -50,7 +50,7 @@ E.PopupDialogs.ELVUI_UPDATE_AVAILABLE = {
 		local textWidget = _G[self:GetName().."Text"]
 
 		local function BuildUpdateText(linkColor)
-			local verStr = E.version or "9.12"
+			local verStr = E.version or "16.04"
 			local localDateStr = (type(data) == "table" and data.localDate) or E.primeDate
 			local localInfo = localDateStr
 				and format("|cffff4444%s|r |cffffffffот|r |cffff4444%s|r", verStr, localDateStr)

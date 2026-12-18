@@ -999,6 +999,21 @@ local function GetOptionsTable_Power(hasDetatchOption, updateFunc, groupName, nu
 		}
 	end
 
+	if groupName == "player" then
+		config.args.EnergyManaRegen = {
+			order = 14,
+			type = "toggle",
+			name = E.NewSign..L["Energy/Mana Regen Tick"],
+			desc = L["Enables the five-second-rule ticks for Mana classes and Energy ticks for Rogues and Druids."]
+		}
+		config.args.PowerCostDisplay = {
+			order = 15,
+			type = "toggle",
+			name = E.NewSign..(L["PowerCostDisplay"] or "Power Cost Display"),
+			desc = L["PowerCostDisplaydesc"] or "Display spell resource cost on the power bar while casting."
+		}
+	end
+
 	if hasStrataLevel then
 		config.args.strataAndLevel = {
 			order = 101,
@@ -8307,6 +8322,10 @@ function E:RefreshCustomTextsConfigs()
 				CreateCustomTextGroup(unit, objectName)
 			end
 		end
+	end
+
+	if E.RefreshNamePlateCustomTextsConfigs then
+		E:RefreshNamePlateCustomTextsConfigs()
 	end
 end
 E:RefreshCustomTextsConfigs()
