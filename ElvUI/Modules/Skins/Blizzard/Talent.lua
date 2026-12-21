@@ -199,6 +199,37 @@ do
 			end
 		end
 
+		local function getPetSpecTab()
+			for i = 1, 9 do
+				local src = _G["PlayerSpecTab"..i]
+				if src and src:IsShown() and src.specIndex == "petspec1" then
+					return src
+				end
+			end
+			return nil
+		end
+
+		local function getActivePlayerSpecTab()
+			local activeGroup = GetActiveTalentGroup(false, false) or 1
+			local fallback
+			for i = 1, 9 do
+				local src = _G["PlayerSpecTab"..i]
+				if src and src:IsShown() and src.specIndex ~= "petspec1" then
+					if not fallback then fallback = src end
+					local idx = tonumber((src.specIndex or ""):match("%d+"))
+					if idx == activeGroup then
+						return src
+					end
+				end
+			end
+			return fallback
+		end
+
+		local function hidePetPanel()
+			if book and book.petPanel then
+				book.petPanel:Hide()
+			end
+		end
 		local function setNativeHidden(hidden)
 			if not PlayerTalentFrame then return end
 			if PlayerTalentFrame.backdrop then
@@ -838,11 +869,20 @@ do
 			book.learn = makeElvButton(book, 100, 20, tr("Изучить", "Learn"))
 			book.learn:SetPoint("BOTTOM", book, "BOTTOM", -54, 10)
 			book.learn:SetScript("OnClick", function()
-				local src = native("LearnButton")
-				if isBtnEnabled(src) then
-					src:Click("LeftButton")
-				elseif LearnPreviewTalents then
-					LearnPreviewTalents(false)
+				if PlayerTalentFrame and PlayerTalentFrame.pet then
+					if LearnPreviewTalents then
+						LearnPreviewTalents(true)
+					else
+						local src = native("LearnButton")
+						if isBtnEnabled(src) then src:Click("LeftButton") end
+					end
+				else
+					local src = native("LearnButton")
+					if isBtnEnabled(src) then
+						src:Click("LeftButton")
+					elseif LearnPreviewTalents then
+						LearnPreviewTalents(false)
+					end
 				end
 				if paint then paint() end
 			end)
@@ -850,9 +890,10 @@ do
 			book.reset = makeElvButton(book, 100, 20, tr("Сброс", "Reset"))
 			book.reset:SetPoint("BOTTOM", book, "BOTTOM", 54, 10)
 			book.reset:SetScript("OnClick", function()
-				local group = PlayerTalentFrame and PlayerTalentFrame.talentGroup or GetActiveTalentGroup(false, false)
+				local isPet = PlayerTalentFrame and PlayerTalentFrame.pet and true or false
+				local group = isPet and (GetActiveTalentGroup(false, true) or 1) or (PlayerTalentFrame and PlayerTalentFrame.talentGroup or GetActiveTalentGroup(false, false) or 1)
 				if ResetGroupPreviewTalentPoints then
-					ResetGroupPreviewTalentPoints(false, group)
+					ResetGroupPreviewTalentPoints(isPet, group)
 				else
 					local src = native("ResetButton")
 					if isBtnEnabled(src) then src:Click("LeftButton") end
@@ -861,10 +902,18 @@ do
 				if paint then paint() end
 			end)
 
-			-- Нижние внешние вкладки (Таланты / Символы — как на скрине)
+			-- Нижние внешние вкладки (Таланты / Таланты питомца / Символы)
 			book.talentsTab = makeBottomTab(book, 88, TALENTS or tr("Таланты", "Talents"))
 			book.talentsTab:SetPoint("TOPLEFT", book, "BOTTOMLEFT", 10, -2)
 			book.talentsTab:SetScript("OnClick", function()
+				if PlayerTalentFrame and PlayerTalentFrame.pet then
+					local pSpec = getActivePlayerSpecTab()
+					if pSpec and isBtnEnabled(pSpec) then
+						pSpec:Click("LeftButton")
+						if paint then paint() end
+					end
+					return
+				end
 				local tab = native("Tab"..(book.lastTree or 1))
 				if isBtnEnabled(tab) then
 					tab:Click()
@@ -872,10 +921,211 @@ do
 				end
 			end)
 
+			book.petTab = makeBottomTab(book, 126, tr("Таланты питомца", "Pet Talents"))
+			book.petTab:SetPoint("LEFT", book.talentsTab, "RIGHT", 6, 0)
+			book.petTab:SetScript("OnClick", function()
+				local petSpec = getPetSpecTab()
+				if petSpec and isBtnEnabled(petSpec) then
+					petSpec:Click("LeftButton")
+					if paint then paint() end
+				end
+			end)
+			book.petTab:Hide()
+
 			book.glyphTab = makeBottomTab(book, 88, GLYPHS or tr("Символы", "Glyphs"))
 			book.glyphTab:SetPoint("LEFT", book.talentsTab, "RIGHT", 6, 0)
 			book.glyphTab.sourceName = "PlayerTalentFrameTab4"
-			book.glyphTab:SetScript("OnClick", relayClick)
+			book.glyphTab:SetScript("OnClick", function(self, mouseButton)
+				if PlayerTalentFrame and PlayerTalentFrame.pet then
+					local pSpec = getActivePlayerSpecTab()
+					if pSpec and isBtnEnabled(pSpec) then
+						pSpec:Click("LeftButton")
+					end
+				end
+				relayClick(self, mouseButton)
+			end)
+
+			-- === Панель талантов питомца (3D модель слева + ветка питомца справа + инфо-блок снизу) ===
+			local petPanel = CreateFrame("Frame", nil, book)
+			petPanel:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -58)
+			petPanel:SetSize(W - 24, CH)
+			petPanel:SetFrameLevel(book:GetFrameLevel() + 12)
+			petPanel:Hide()
+			book.petPanel = petPanel
+
+			local topH = 352
+			local leftW = 398
+			local rightW = (W - 24) - leftW - 8
+
+			-- Левая карточка с 3D-моделью питомца
+			local petCard = CreateFrame("Frame", nil, petPanel)
+			petCard:SetPoint("TOPLEFT", petPanel, "TOPLEFT", 0, 0)
+			petCard:SetSize(leftW, topH)
+			petCard:SetTemplate("Default")
+			petCard:SetBackdropColor(0.03, 0.03, 0.03, 0.96)
+
+			local petCap = CreateFrame("Frame", nil, petCard)
+			petCap:SetPoint("TOPLEFT", 1, -1)
+			petCap:SetSize(leftW - 2, 36)
+			local petCapBg = petCap:CreateTexture(nil, "BACKGROUND")
+			petCapBg:SetAllPoints(petCap)
+			petCapBg:SetTexture(blankTex)
+			petCapBg:SetVertexColor(0.07, 0.07, 0.07, 0.96)
+			local petCapLine = petCap:CreateTexture(nil, "ARTWORK")
+			petCapLine:SetPoint("BOTTOMLEFT", 0, 0)
+			petCapLine:SetPoint("BOTTOMRIGHT", 0, 0)
+			petCapLine:SetHeight(1)
+			petCapLine:SetTexture(blankTex)
+			petCapLine:SetVertexColor(0.24, 0.24, 0.24, 0.95)
+
+			local petPortHolder = CreateFrame("Frame", nil, petCap)
+			petPortHolder:SetSize(28, 28)
+			petPortHolder:SetPoint("LEFT", petCap, "LEFT", 5, 0)
+			petPortHolder:SetTemplate("Default")
+			petPanel.petPortrait = petPortHolder:CreateTexture(nil, "ARTWORK")
+			petPanel.petPortrait:SetPoint("TOPLEFT", 1, -1)
+			petPanel.petPortrait:SetPoint("BOTTOMRIGHT", -1, 1)
+			petPanel.petPortrait:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+			petPanel.petName = petCap:CreateFontString(nil, "OVERLAY")
+			petPanel.petName:FontTemplate(nil, 13, "OUTLINE")
+			petPanel.petName:SetTextColor(1, 0.82, 0)
+			petPanel.petName:SetPoint("TOPLEFT", petPortHolder, "TOPRIGHT", 7, -1)
+
+			petPanel.petLevel = petCap:CreateFontString(nil, "OVERLAY")
+			petPanel.petLevel:FontTemplate(nil, 11, "OUTLINE")
+			petPanel.petLevel:SetTextColor(0.9, 0.9, 0.9)
+			petPanel.petLevel:SetPoint("BOTTOMLEFT", petPortHolder, "BOTTOMRIGHT", 7, 1)
+
+			local petFamIconHolder = CreateFrame("Frame", nil, petCap)
+			petFamIconHolder:SetSize(24, 24)
+			petFamIconHolder:SetPoint("RIGHT", petCap, "RIGHT", -6, 0)
+			petFamIconHolder:SetTemplate("Default")
+			petPanel.petFamIcon = petFamIconHolder:CreateTexture(nil, "ARTWORK")
+			petPanel.petFamIcon:SetPoint("TOPLEFT", 1, -1)
+			petPanel.petFamIcon:SetPoint("BOTTOMRIGHT", -1, 1)
+			petPanel.petFamIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+			petPanel.petFamily = petCap:CreateFontString(nil, "OVERLAY")
+			petPanel.petFamily:FontTemplate(nil, 12, "OUTLINE")
+			petPanel.petFamily:SetTextColor(0.9, 0.9, 0.9)
+			petPanel.petFamily:SetPoint("RIGHT", petFamIconHolder, "LEFT", -6, 0)
+
+			local petModel = CreateFrame("PlayerModel", "ElvUI_PetTalentModel", petCard)
+			petModel:SetPoint("TOPLEFT", petCard, "TOPLEFT", 2, -38)
+			petModel:SetPoint("BOTTOMRIGHT", petCard, "BOTTOMRIGHT", -2, 2)
+			petModel:EnableMouse(true)
+			petModel._facing = 0.25
+			petModel:SetScript("OnMouseDown", function(self, btn)
+				if btn == "LeftButton" then
+					self._rotating = true
+					self._lastX = select(1, GetCursorPosition())
+				end
+			end)
+			petModel:SetScript("OnMouseUp", function(self) self._rotating = nil end)
+			petModel:SetScript("OnUpdate", function(self)
+				if self._rotating then
+					local cx = select(1, GetCursorPosition())
+					local dx = (cx - (self._lastX or cx)) * 0.015
+					self._lastX = cx
+					self._facing = (self._facing or 0) + dx
+					self:SetFacing(self._facing)
+				end
+			end)
+			petPanel.model = petModel
+
+			-- Правая карточка с веткой талантов питомца
+			local petTree = CreateFrame("Frame", nil, petPanel)
+			petTree:SetPoint("TOPRIGHT", petPanel, "TOPRIGHT", 0, 0)
+			petTree:SetSize(rightW, topH)
+			petTree:SetTemplate("Default")
+			petTree:SetBackdropColor(0.04, 0.04, 0.04, 0.96)
+			petTree.nodes, petTree.lines, petTree.lineBgs, petTree.art, petTree.tree = {}, {}, {}, {}, 1
+			petPanel.treeFrame = petTree
+
+			local ptArtW = rightW - 2
+			local ptArtH = topH - 37
+			local ptLeftW = math.floor(ptArtW * 0.84)
+			local ptRightW = ptArtW - ptLeftW
+			local ptTopH = math.floor(ptArtH * 0.77)
+			local ptBotH = ptArtH - ptTopH
+			local function addPetArt(key, x, y, w, h, u, v)
+				local art = petTree:CreateTexture(nil, "BORDER")
+				art:SetPoint("TOPLEFT", petTree, "TOPLEFT", x, -y)
+				art:SetSize(w, h)
+				art:SetTexCoord(0, u, 0, v)
+				art:SetVertexColor(0.92, 0.92, 0.92)
+				petTree.art[key] = art
+			end
+			addPetArt("TopLeft",     1,            36,          ptLeftW,  ptTopH, 1,      1)
+			addPetArt("TopRight",    1 + ptLeftW,  36,          ptRightW, ptTopH, 0.6875, 1)
+			addPetArt("BottomLeft",  1,            36 + ptTopH, ptLeftW,  ptBotH, 1,      0.5859375)
+			addPetArt("BottomRight", 1 + ptLeftW,  36 + ptTopH, ptRightW, ptBotH, 0.6875, 0.5859375)
+
+			local ptCap = CreateFrame("Frame", nil, petTree)
+			ptCap:SetPoint("TOPLEFT", 1, -1)
+			ptCap:SetSize(rightW - 2, 35)
+			ptCap:SetFrameLevel(petTree:GetFrameLevel() + 5)
+			local ptCapBg = ptCap:CreateTexture(nil, "BACKGROUND")
+			ptCapBg:SetAllPoints(ptCap)
+			ptCapBg:SetTexture(blankTex)
+			ptCapBg:SetVertexColor(0.06, 0.06, 0.06, 0.96)
+			local ptCapLine = ptCap:CreateTexture(nil, "ARTWORK")
+			ptCapLine:SetPoint("BOTTOMLEFT", 0, 0)
+			ptCapLine:SetPoint("BOTTOMRIGHT", 0, 0)
+			ptCapLine:SetHeight(1)
+			ptCapLine:SetTexture(blankTex)
+			ptCapLine:SetVertexColor(0.24, 0.24, 0.24, 0.95)
+
+			local ptIconHolder = CreateFrame("Frame", nil, ptCap)
+			ptIconHolder:SetSize(26, 26)
+			ptIconHolder:SetPoint("LEFT", ptCap, "LEFT", 4, 0)
+			ptIconHolder:SetTemplate("Default")
+			petTree.icon = ptIconHolder:CreateTexture(nil, "ARTWORK")
+			petTree.icon:SetPoint("TOPLEFT", 1, -1)
+			petTree.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+			petTree.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+			petTree.roleIcon = ptCap:CreateTexture(nil, "OVERLAY")
+			petTree.roleIcon:SetSize(13, 13)
+			petTree.roleIcon:SetTexture(roleTex)
+			petTree.roleIcon:SetPoint("RIGHT", ptCap, "RIGHT", -5, 0)
+
+			petTree.points = ptCap:CreateFontString(nil, "OVERLAY")
+			petTree.points:FontTemplate(nil, 13, "OUTLINE")
+			petTree.points:SetTextColor(1, 1, 1)
+			petTree.points:SetPoint("RIGHT", petTree.roleIcon, "LEFT", -6, 0)
+
+			petTree.name = ptCap:CreateFontString(nil, "OVERLAY")
+			petTree.name:FontTemplate(nil, 12, "OUTLINE")
+			petTree.name:SetTextColor(1, 0.82, 0)
+			petTree.name:SetPoint("LEFT", ptIconHolder, "RIGHT", 5, 0)
+			petTree.name:SetPoint("RIGHT", petTree.points, "LEFT", -3, 0)
+			petTree.name:SetJustifyH("LEFT")
+
+			-- Нижний инфо-блок о талантах питомца (как на скрине)
+			local petInfo = CreateFrame("Frame", nil, petPanel)
+			petInfo:SetPoint("BOTTOMLEFT", petPanel, "BOTTOMLEFT", 0, 0)
+			petInfo:SetPoint("BOTTOMRIGHT", petPanel, "BOTTOMRIGHT", 0, 0)
+			petInfo:SetHeight(CH - topH - 10)
+			petInfo:SetTemplate("Default")
+			petInfo:SetBackdropColor(0.03, 0.03, 0.03, 0.95)
+			petInfo:SetBackdropBorderColor(0.85, 0.68, 0.15, 0.9)
+
+			local petInfoText = petInfo:CreateFontString(nil, "OVERLAY")
+			petInfoText:FontTemplate(nil, 12, "OUTLINE")
+			petInfoText:SetTextColor(0.95, 0.95, 0.95)
+			petInfoText:SetPoint("TOPLEFT", petInfo, "TOPLEFT", 20, -10)
+			petInfoText:SetPoint("BOTTOMRIGHT", petInfo, "BOTTOMRIGHT", -20, 10)
+			petInfoText:SetJustifyH("CENTER")
+			petInfoText:SetJustifyV("MIDDLE")
+			if petInfoText.SetWordWrap then
+				petInfoText:SetWordWrap(true)
+			end
+			petInfoText:SetText(tr(
+				"Здесь представлена информация о талантах, которыми владеет ваш питомец. Изученные таланты доступны в книге заклинаний, вкладка «Питомец». Помните, первый талант для питомца вы получаете на 20 уровне вашего персонажа, затем каждые 4 уровня.",
+				"Here you can view and spend talent points for your pet. Learned pet talents are available in your Spellbook under the Pet tab. Your pet earns its first talent point at level 20, and another every 4 levels thereafter."
+			))
 
 			book.shade = CreateFrame("Frame", nil, book)
 			book.shade:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -58)
@@ -892,11 +1142,11 @@ do
 			for i = 1, #book.specs do
 				local b = book.specs[i]
 				local src = getSource(b)
-				if src and src:IsShown() then
+				if src and src:IsShown() and src.specIndex ~= "petspec1" and not (src.specIndex and tostring(src.specIndex):find("pet")) then
 					idx = idx + 1
 					local pic = src:GetNormalTexture()
 					if src.usingPortraitTexture then
-						SetPortraitTexture(b.pic, src.specIndex == "petspec1" and "pet" or "player")
+						SetPortraitTexture(b.pic, "player")
 					else
 						b.pic:SetTexture(pic and pic:GetTexture())
 					end
@@ -912,6 +1162,216 @@ do
 					b:Hide()
 				end
 			end
+		end
+
+		local function syncBottomTabs(activeKey)
+			local hasPetTab = getPetSpecTab() ~= nil
+			setBottomTabActive(book.talentsTab, activeKey == "talents")
+			setBottomTabActive(book.petTab, activeKey == "pet")
+			setBottomTabActive(book.glyphTab, activeKey == "glyphs")
+
+			book.talentsTab:Show()
+			local prev = book.talentsTab
+			if hasPetTab then
+				book.petTab:ClearAllPoints()
+				book.petTab:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+				book.petTab:Show()
+				prev = book.petTab
+			else
+				book.petTab:Hide()
+			end
+
+			local gSrc = getSource(book.glyphTab)
+			if (gSrc and gSrc:IsShown()) or activeKey == "pet" then
+				book.glyphTab:ClearAllPoints()
+				book.glyphTab:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+				book.glyphTab:Show()
+			else
+				book.glyphTab:Hide()
+			end
+		end
+
+		local function drawPetTalentsInBook()
+			if not UnitExists("pet") or GetNumTalentTabs(false, true) < 1 then return false end
+			if not GetCVarBool("previewTalents") then
+				SetCVar("previewTalents", "1")
+			end
+
+			local group = GetActiveTalentGroup(false, true) or 1
+			local name, icon, spent, bg, previewSpent = GetTalentTabInfo(1, false, true, group)
+			local count = GetNumTalents(1, false, true)
+			if not name or not bg or not count or count < 1 then return false end
+
+			local totalSpent = (spent or 0) + (previewSpent or 0)
+			local unspent = GetUnspentTalentPoints(false, true, group)
+			if not unspent or unspent == 0 then
+				local alt = GetUnspentTalentPoints(false, true)
+				if alt and alt > 0 then unspent = alt end
+			end
+			local staged = (GetGroupPreviewTalentPointsSpent and GetGroupPreviewTalentPointsSpent(true, group)) or 0
+			local available = math.max(0, (unspent or 0) - staged)
+
+			local petPanel = book.petPanel
+			local colFrame = petPanel.treeFrame
+
+			SetPortraitTexture(petPanel.petPortrait, "pet")
+			petPanel.petName:SetText(UnitName("pet") or tr("Питомец", "Pet"))
+			petPanel.petLevel:SetText(string.format(tr("Уровень %d", "Level %d"), UnitLevel("pet") or 0))
+			petPanel.petFamily:SetText(UnitCreatureFamily("pet") or "")
+			if GetPetIcon then
+				petPanel.petFamIcon:SetTexture(GetPetIcon())
+			end
+			if petPanel.model and petPanel.model.SetUnit then
+				petPanel.model:SetUnit("pet")
+				petPanel.model:SetFacing(petPanel.model._facing or 0.25)
+			end
+
+			if colFrame.bg ~= bg then
+				local base = "Interface\\TalentFrame\\"..bg.."-"
+				for key, art in pairs(colFrame.art) do
+					art:SetTexture(base..key)
+				end
+				colFrame.bg = bg
+			end
+			colFrame.icon:SetTexture(icon)
+			colFrame.name:SetText(name)
+			colFrame.points:SetText(totalSpent)
+			local roleKey = (bg and string.find(string.lower(bg), "tenacity", 1, true)) and "TANK" or "DAMAGER"
+			colFrame.roleIcon:SetTexCoord(unpack(ROLE_COORDS[roleKey]))
+
+			local grid, entries, maxDepth = {}, {}, 0
+			for i = 1, count do
+				local n, tex, row, col, rank, cap, _, met, stagedRank, canStage = GetTalentInfo(1, i, false, true, group)
+				if n and tex and cap and row and col then
+					local rVal = stagedRank or rank or 0
+					local entry = { id = i, name = n, icon = tex, rank = rVal, cap = cap, tier = row, col = col, met = (canStage ~= nil) and canStage or met }
+					grid[row * 10 + col] = entry
+					entries[#entries + 1] = entry
+					if row > maxDepth then maxDepth = row end
+				end
+			end
+
+			local step = math.min(48, 256 / math.max(1, maxDepth - 1))
+			local dim = math.min(34, math.floor(step - 6))
+			local startY = 194 - (maxDepth - 1) * step / 2
+			local colW = colFrame:GetWidth() or 210
+			local pitchX = math.floor((colW - 28) / 4)
+			local startX = math.floor((colW - pitchX * 3) / 2)
+
+			for i = 1, #entries do
+				local e = entries[i]
+				e.x = startX + (e.col - 1) * pitchX
+				e.y = startY + (e.tier - 1) * step
+			end
+
+			colFrame.usedLines = 0
+			for i = 1, #entries do
+				local e = entries[i]
+				local b = getOrCreateNode(colFrame, i)
+				b.entry = e
+				b.group = group
+				b.isPetNode = true
+				b:ClearAllPoints()
+				b:SetPoint("CENTER", colFrame, "TOPLEFT", e.x, -e.y)
+				b:SetSize(dim, dim)
+				b.pic:SetTexture(e.icon)
+
+				b:SetScript("OnEnter", function(self)
+					if not self.entry then return end
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+					GameTooltip:SetTalent(1, self.entry.id, false, true, self.group or 1, true)
+				end)
+				b:SetScript("OnClick", function(self, mouseButton)
+					if not self.entry then return end
+					local g = self.group or GetActiveTalentGroup(false, true) or 1
+					if mouseButton == "RightButton" then
+						if AddPreviewTalentPoints then
+							AddPreviewTalentPoints(1, self.entry.id, -1, true, g)
+						end
+					else
+						if AddPreviewTalentPoints then
+							AddPreviewTalentPoints(1, self.entry.id, 1, true, g)
+						else
+							local src = native("Talent"..self.entry.id)
+							if isBtnEnabled(src) then src:Click(mouseButton) end
+						end
+					end
+					if PlayerTalentFrame_Refresh then PlayerTalentFrame_Refresh() end
+					if paint then paint() end
+				end)
+
+				local open = e.met and ((e.tier - 1) * (PET_TALENTS_PER_TIER or 3) <= totalSpent)
+				local hasRank = e.rank > 0
+				local live = hasRank or (open and available > 0)
+
+				local r, g, bl
+				if not live then
+					r, g, bl = 0.28, 0.28, 0.28
+				elseif e.rank >= e.cap then
+					r, g, bl = 1.0, 0.82, 0.0
+				else
+					r, g, bl = 0.20, 0.95, 0.25
+				end
+
+				b.pic:SetDesaturated(not live)
+				b.pic:SetVertexColor(live and 1 or 0.65, live and 1 or 0.65, live and 1 or 0.65)
+				b.rim:SetVertexColor(r, g, bl, 1)
+
+				if live then
+					b.rank:SetText(tostring(e.rank))
+					b.rank:SetTextColor(r, g, bl)
+					b.badge:Show()
+				else
+					b.badge:Hide()
+				end
+
+				connectPrereqs(colFrame, e, grid, GetTalentPrereqs(1, e.id, false, true, group))
+				b:Show()
+				if GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end
+			end
+			for i = #entries + 1, #colFrame.nodes do colFrame.nodes[i]:Hide() end
+			for i = colFrame.usedLines + 1, #colFrame.lines do
+				colFrame.lines[i]:Hide()
+				if colFrame.lineBgs[i] then colFrame.lineBgs[i]:Hide() end
+			end
+
+			for i = 1, #book.columns do book.columns[i]:Hide() end
+			book.shade:Hide()
+			petPanel:Show()
+
+			book.title:SetText(TALENTS or tr("Таланты", "Talents"))
+			book.points:ClearAllPoints()
+			book.points:SetPoint("TOP", book, "TOP", 0, -34)
+			if available > 0 then
+				book.points:SetText(string.format(tr("У вашего питомца |cff33ff33%d|r неизрасходованных очков талантов", "Your pet has |cff33ff33%d|r unspent talent points"), available))
+			else
+				book.points:SetText(tr("|cffaaaaaaУ вашего питомца нет свободных очков талантов|r", "|cffaaaaaaYour pet has no unspent talent points|r"))
+			end
+			book.status:SetText("")
+			book.activate:Hide()
+			if book.linkBtn then book.linkBtn:Hide() end
+			if book.copyBtn then book.copyBtn:Hide() end
+
+			local hasPending = staged > 0
+			for _, btn in ipairs({ book.learn, book.reset }) do
+				local fs = btn:GetFontString()
+				if hasPending then
+					btn:Enable()
+					btn:SetAlpha(1)
+					if fs then fs:SetTextColor(1, 0.82, 0) end
+				else
+					btn:Disable()
+					btn:SetAlpha(0.55)
+					if fs then fs:SetTextColor(0.5, 0.5, 0.5) end
+				end
+				btn:Show()
+			end
+
+			syncBottomTabs("pet")
+			syncSpecTabs()
+			setNativeHidden(true)
+			book:Show()
+			return true
 		end
 
 		local function showGlyphsInBook()
@@ -947,11 +1407,11 @@ do
 			end
 
 			for i = 1, #book.columns do book.columns[i]:Hide() end
+			hidePetPanel()
 			book.shade:Show()
 			book.learn:Hide()
 			book.reset:Hide()
-			setBottomTabActive(book.talentsTab, false)
-			setBottomTabActive(book.glyphTab, true)
+			syncBottomTabs("glyphs")
 			book.title:SetText(GLYPHS or tr("Символы", "Glyphs"))
 			book.points:SetText("")
 			book.status:SetText("")
@@ -975,13 +1435,30 @@ do
 				restoreGlyphs()
 			end
 
-			if PlayerTalentFrame.pet or PlayerTalentFrame.inspect or not tab or tab < 1 or tab > 4 or GetNumTalentTabs(false, false) ~= 3 then
+			if PlayerTalentFrame.inspect then
 				if book then book:Hide() end
 				setNativeHidden(false)
 				return
 			end
 
 			if not book then buildWideBook() end
+
+			if PlayerTalentFrame.pet then
+				local rel = UIParent:GetEffectiveScale() / PlayerTalentFrame:GetEffectiveScale()
+				local scale = math.min(1, (UIParent:GetWidth() - 60) * rel / W, (UIParent:GetHeight() - 60) * rel / HGT)
+				book:SetScale(scale)
+				if not drawPetTalentsInBook() then showSingleTree() end
+				return
+			end
+
+			hidePetPanel()
+			for i = 1, #book.columns do book.columns[i]:Show() end
+
+			if not tab or tab < 1 or tab > 4 or GetNumTalentTabs(false, false) ~= 3 then
+				if book then book:Hide() end
+				setNativeHidden(false)
+				return
+			end
 
 			if tab == 4 then
 				local rel = UIParent:GetEffectiveScale() / PlayerTalentFrame:GetEffectiveScale()
@@ -1015,6 +1492,10 @@ do
 			local active = GetActiveTalentGroup(false, false) == group
 
 			book.title:SetText(tr("Набор талантов ", "Talent Set ")..tostring(group))
+			book.points:ClearAllPoints()
+			book.points:SetPoint("LEFT", book, "TOPLEFT", 14, -40)
+			if book.linkBtn then book.linkBtn:Show() end
+			if book.copyBtn then book.copyBtn:Show() end
 
 			if available > 0 then
 				book.points:SetText((TALENT_POINTS or tr("Очки талантов", "Talent Points"))..": |cff33ff33"..tostring(available).."|r")
@@ -1047,14 +1528,7 @@ do
 			setPendingBtn(book.learn, hasPending)
 			setPendingBtn(book.reset, hasPending)
 
-			setBottomTabActive(book.talentsTab, true)
-			setBottomTabActive(book.glyphTab, false)
-			local gSrc = getSource(book.glyphTab)
-			if gSrc and gSrc:IsShown() then
-				book.glyphTab:Show()
-			else
-				book.glyphTab:Hide()
-			end
+			syncBottomTabs("talents")
 
 			-- Определяем основную ветку (с наибольшим числом очков)
 			local primaryTree, maxSpent = 0, 0
@@ -1137,6 +1611,10 @@ do
 
 		local ev = CreateFrame("Frame")
 		ev:RegisterEvent("PLAYER_TALENT_UPDATE")
+		ev:RegisterEvent("PET_TALENT_UPDATE")
+		ev:RegisterEvent("UNIT_PET")
+		ev:RegisterEvent("PREVIEW_TALENT_POINTS_CHANGED")
+		ev:RegisterEvent("PREVIEW_PET_TALENT_POINTS_CHANGED")
 		ev:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 		ev:RegisterEvent("GLYPH_ADDED")
 		ev:RegisterEvent("GLYPH_REMOVED")
