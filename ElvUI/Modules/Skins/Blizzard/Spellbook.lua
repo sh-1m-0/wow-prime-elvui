@@ -39,6 +39,9 @@ local function LoadSkin()
 	local function ShouldKeepSpellBookChild(child)
 		if not child then return true end
 		if child == SpellBookFrame.backdrop
+			or child == _G["ElvUI_PrimeSpellbook"]
+			or child == _G["ElvUI_PrimeProfessions"]
+			or child == _G["ElvUI_PrimeCompanions"]
 			or child == _G["PrimeRetinueFrame"]
 			or child == _G["PrimeRetinueTab"]
 			or child == _G["PrimeRetinueTabCover"]
@@ -478,7 +481,8 @@ local function LoadSkin()
     end
 
 	-- Профессии WoW Prime (SpellBookProfessionFrame: PrimaryRow1..12 + SecondaryProfession1..3)
-	do
+	-- Если подключён новый модуль PrimeProfessions.lua, старую 2-колоночную раскладку пропускаем.
+	if not _G.ElvUI_PrimeProfessionsEnabled then
 		local profFrame = _G["SpellBookProfessionFrame"]
 		if profFrame then
 			local normTex = (E and E.media and E.media.normTex) or "Interface\\TargetingFrame\\UI-StatusBar"
@@ -1092,6 +1096,7 @@ local function LoadPrimeSpellbook()
 
 	local state = {
 		cat = CAT_CLASS,
+		specTab = nil,
 		pages = { [1] = 1, [2] = 1, [3] = 1, [4] = 1, [5] = 1 },
 		query = nil,
 		models = {},
@@ -1249,7 +1254,45 @@ local function LoadPrimeSpellbook()
 		return kept, hasHiddenPassive
 	end
 
-	local function BuildSections(cat, query, hidePassives, allRanks)
+	local function GetClassSpecTabs()
+		local talentOrder = {}
+		if type(GetNumTalentTabs) == "function" and type(GetTalentTabInfo) == "function" then
+			local numTalentTabs = GetNumTalentTabs() or 0
+			for idx = 1, numTalentTabs do
+				local tName = GetTalentTabInfo(idx)
+				if tName and tName ~= "" then
+					talentOrder[FoldCase(tName)] = idx
+				end
+			end
+		end
+
+		local specs = {}
+		local numTabs = GetNumSpellTabs and GetNumSpellTabs() or 0
+		for tab = 2, numTabs do
+			if CategoryForTab(tab) == CAT_CLASS then
+				local name, texture = GetSpellTabInfo(tab)
+				if name and name ~= "" then
+					specs[#specs + 1] = {
+						tab = tab,
+						name = name,
+						icon = texture or "Interface\\Icons\\INV_Misc_Book_09",
+						order = talentOrder[FoldCase(name)] or (100 + tab),
+					}
+				end
+			end
+		end
+
+		table.sort(specs, function(a, b)
+			if a.order ~= b.order then
+				return a.order < b.order
+			end
+			return a.tab < b.tab
+		end)
+
+		return specs
+	end
+
+	local function BuildSections(cat, query, hidePassives, allRanks, specTab)
 		local sections = {}
 		local onlyHiddenPassives = false
 
@@ -1263,18 +1306,26 @@ local function LoadPrimeSpellbook()
 				end
 			end
 		elseif cat == CAT_CLASS then
-			local anyHid = false
-			for tab = 2, GetNumSpellTabs() do
-				if CategoryForTab(tab) == CAT_CLASS then
-					local title = GetSpellTabInfo(tab)
-					local kept, hid = FilterEntries(ReadTab(tab, allRanks), query, hidePassives)
+			if specTab and CategoryForTab(specTab) == CAT_CLASS then
+				local kept, hid = FilterEntries(ReadTab(specTab, allRanks), query, hidePassives)
+				if #kept > 0 then
+					sections[1] = { title = nil, entries = kept }
+				elseif hid then
+					onlyHiddenPassives = true
+				end
+			else
+				local anyHid = false
+				local specs = GetClassSpecTabs()
+				for i = 1, #specs do
+					local sp = specs[i]
+					local kept, hid = FilterEntries(ReadTab(sp.tab, allRanks), query, hidePassives)
 					if hid then anyHid = true end
 					if #kept > 0 then
-						sections[#sections + 1] = { title = title, entries = kept }
+						sections[#sections + 1] = { title = sp.name, entries = kept }
 					end
 				end
+				if #sections == 0 and anyHid then onlyHiddenPassives = true end
 			end
-			if #sections == 0 and anyHid then onlyHiddenPassives = true end
 		elseif cat == CAT_PET then
 			local count = PetBookCount() or 0
 			local raw = {}
@@ -1304,7 +1355,8 @@ local function LoadPrimeSpellbook()
 		return sections, onlyHiddenPassives
 	end
 
-	local function FlowSpreads(sections, pagesPerSpread)
+	local function FlowSpreads(sections, pagesPerSpread, rowsPerPage)
+		local maxRows = rowsPerPage or ROWS
 		local spreads = {}
 		local page, row, col = 1, 0, 0
 
@@ -1320,7 +1372,7 @@ local function LoadPrimeSpellbook()
 		end
 
 		local function turnIfFull()
-			if row >= ROWS then
+			if row >= maxRows then
 				page = page + 1
 				row = 0
 				col = 0
@@ -1336,7 +1388,7 @@ local function LoadPrimeSpellbook()
 						col = 0
 					end
 					turnIfFull()
-					if row == ROWS - 1 then
+					if row == maxRows - 1 then
 						page = page + 1
 						row = 0
 						col = 0
@@ -1394,6 +1446,26 @@ local function LoadPrimeSpellbook()
 		"SpellBookCloseButton",
 	}
 
+	local dimmedNativeChildren = {}
+
+	local function ShouldKeepSpellBookOverlayChild(child)
+		if not child then return true end
+		if child == SpellBookFrame.backdrop
+			or (ui and child == ui.root)
+			or child == _G["ElvUI_PrimeProfessions"]
+			or child == _G["ElvUI_PrimeCompanions"]
+			or child == _G["PrimeRetinueFrame"]
+			or child == _G["PrimeRetinueTab"]
+			or child == _G["PrimeRetinueTabCover"] then
+			return true
+		end
+		local name = child.GetName and child:GetName()
+		if type(name) == "string" and name:find("^SpellBookFrameTabButton%d+$") then
+			return true
+		end
+		return false
+	end
+
 	local function SetNativeSpellWidgetsHidden(hidden)
 		for i = 1, #NATIVE_WIDGETS do
 			local obj = _G[NATIVE_WIDGETS[i]]
@@ -1414,6 +1486,19 @@ local function LoadPrimeSpellbook()
 			SpellBookFrame.TitleText:SetAlpha(hidden and 0 or 1)
 		end
 		if hidden then
+			for i = 1, SpellBookFrame:GetNumChildren() do
+				local child = select(i, SpellBookFrame:GetChildren())
+				if child and not ShouldKeepSpellBookOverlayChild(child) then
+					if dimmedNativeChildren[child] == nil then
+						dimmedNativeChildren[child] = {
+							alpha = child.GetAlpha and child:GetAlpha() or 1,
+							mouse = child.IsMouseEnabled and child:IsMouseEnabled() or false,
+						}
+					end
+					if child.SetAlpha then child:SetAlpha(0) end
+					if child.EnableMouse then child:EnableMouse(false) end
+				end
+			end
 			for i = 1, 12 do
 				local btn = _G["SpellButton"..i]
 				if btn then btn:Hide() end
@@ -1422,6 +1507,43 @@ local function LoadPrimeSpellbook()
 				local tab = _G["SpellBookSkillLineTab"..i]
 				if tab then tab:Hide() end
 			end
+		else
+			for child, saved in pairs(dimmedNativeChildren) do
+				if child then
+					if child.SetAlpha then child:SetAlpha(saved.alpha or 1) end
+					if child.EnableMouse then child:EnableMouse(saved.mouse) end
+				end
+				dimmedNativeChildren[child] = nil
+			end
+		end
+	end
+
+	local function HandleSpellShiftClick(entry, forceRank)
+		if not entry or not entry.name then return end
+		local spellText = entry.name
+		if (forceRank or GetCVarBool("ShowAllSpellRanks")) and entry.sub and entry.sub ~= "" and IsRankText(entry.sub) then
+			spellText = entry.name.."("..entry.sub..")"
+		end
+
+		if MacroFrameText and MacroFrameText.HasFocus and MacroFrameText:HasFocus() then
+			MacroFrameText:Insert(spellText)
+			return
+		end
+
+		if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then
+			if entry.link then
+				ChatEdit_InsertLink(entry.link)
+			end
+			return
+		end
+
+		if MacroFrame and MacroFrame:IsShown() and not entry.passive and type(MacroFrame_AddMacroLine) == "function" then
+			MacroFrame_AddMacroLine((SLASH_CAST1 or "/cast").." "..spellText)
+			return
+		end
+
+		if entry.link then
+			ChatEdit_InsertLink(entry.link)
 		end
 	end
 
@@ -1489,8 +1611,8 @@ local function LoadPrimeSpellbook()
 					end
 				end)
 				row:SetScript("PostClick", function(self)
-					if IsModifiedClick("CHATLINK") and self.rankEntry and self.rankEntry.link then
-						ChatEdit_InsertLink(self.rankEntry.link)
+					if IsModifiedClick("CHATLINK") and self.rankEntry then
+						HandleSpellShiftClick(self.rankEntry, true)
 					end
 				end)
 				menu.rows[i] = row
@@ -1606,6 +1728,14 @@ local function LoadPrimeSpellbook()
 			S:HandleButton(tab)
 			local fs = tab:GetFontString()
 			if fs and fs.FontTemplate then fs:FontTemplate(nil, 11) end
+			local activeBar = tab:CreateTexture(nil, "OVERLAY")
+			activeBar:SetHeight(2)
+			activeBar:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 1, 1)
+			activeBar:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -1, 1)
+			activeBar:SetTexture(blankTex)
+			activeBar:SetVertexColor(1, 0.82, 0, 1)
+			activeBar:Hide()
+			tab.activeBar = activeBar
 			tab.catId = catId
 			tab:SetScript("OnClick", function()
 				if InCombatLockdown() then
@@ -1618,6 +1748,88 @@ local function LoadPrimeSpellbook()
 				UpdateView()
 			end)
 			catTabs[catId] = tab
+		end
+
+		local MAX_SPEC_TABS = 8
+		local specBar = CreateFrame("Frame", nil, root)
+		specBar:SetHeight(28)
+		specBar:SetPoint("TOPLEFT", root, "TOPLEFT", 14, -68)
+		specBar:SetPoint("TOPRIGHT", root, "TOPRIGHT", -14, -68)
+		specBar:Hide()
+
+		local specBarLine = specBar:CreateTexture(nil, "ARTWORK")
+		specBarLine:SetPoint("BOTTOMLEFT", specBar, "BOTTOMLEFT", -13, -4)
+		specBarLine:SetPoint("BOTTOMRIGHT", specBar, "BOTTOMRIGHT", 13, -4)
+		specBarLine:SetHeight(1)
+		specBarLine:SetTexture(blankTex)
+		specBarLine:SetVertexColor(0.24, 0.24, 0.24, 0.75)
+
+		local specTabs = {}
+		for i = 1, MAX_SPEC_TABS do
+			local btn = CreateFrame("Button", nil, specBar)
+			btn:SetHeight(26)
+			btn:SetTemplate("Default")
+			btn:SetBackdropColor(0.10, 0.10, 0.10, 0.85)
+			btn:Hide()
+
+			local iconHolder = CreateFrame("Frame", nil, btn)
+			iconHolder:SetSize(18, 18)
+			iconHolder:SetPoint("LEFT", btn, "LEFT", 6, 0)
+			iconHolder:SetTemplate("Default")
+			btn.iconHolder = iconHolder
+
+			btn.icon = iconHolder:CreateTexture(nil, "ARTWORK")
+			btn.icon:SetPoint("TOPLEFT", 1, -1)
+			btn.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+			btn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+			btn.label = btn:CreateFontString(nil, "OVERLAY")
+			btn.label:FontTemplate(nil, 11)
+			btn.label:SetPoint("LEFT", iconHolder, "RIGHT", 6, 0)
+			btn.label:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+			btn.label:SetJustifyH("LEFT")
+			btn.label:SetWordWrap(false)
+
+			btn.activeBar = btn:CreateTexture(nil, "OVERLAY")
+			btn.activeBar:SetHeight(2)
+			btn.activeBar:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
+			btn.activeBar:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+			btn.activeBar:SetTexture(blankTex)
+			btn.activeBar:SetVertexColor(1, 0.82, 0, 1)
+			btn.activeBar:Hide()
+
+			btn:SetScript("OnEnter", function(self)
+				if not self.isSelected then
+					self:SetBackdropColor(0.16, 0.16, 0.16, 0.92)
+					self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
+				end
+			end)
+			btn:SetScript("OnLeave", function(self)
+				if self.isSelected then
+					self:SetBackdropColor(0.15, 0.14, 0.10, 0.95)
+					self:SetBackdropBorderColor(1, 0.82, 0)
+				else
+					self:SetBackdropColor(0.10, 0.10, 0.10, 0.85)
+					self:SetBackdropBorderColor(unpack(E.media.bordercolor))
+				end
+			end)
+			btn:SetScript("OnClick", function(self)
+				if InCombatLockdown() then
+					UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
+					return
+				end
+				PlaySound("igCharacterInfoTab")
+				CloseRankFlyout()
+				if self.isAll then
+					state.specTab = nil
+				else
+					state.specTab = self.specTabIndex
+				end
+				state.pages[CAT_CLASS] = 1
+				UpdateView()
+			end)
+
+			specTabs[i] = btn
 		end
 
 		local filterBtn = CreateFrame("Button", nil, root, "UIPanelButtonTemplate")
@@ -1856,8 +2068,8 @@ local function LoadPrimeSpellbook()
 				end
 			end)
 			card:SetScript("PostClick", function(self)
-				if IsModifiedClick("CHATLINK") and self.entry and self.entry.link then
-					ChatEdit_InsertLink(self.entry.link)
+				if IsModifiedClick("CHATLINK") and self.entry then
+					HandleSpellShiftClick(self.entry, false)
 				end
 			end)
 
@@ -1955,6 +2167,8 @@ local function LoadPrimeSpellbook()
 			root = root,
 			modeBtn = modeBtn,
 			catTabs = catTabs,
+			specBar = specBar,
+			specTabs = specTabs,
 			filterBtn = filterBtn,
 			filterMenu = filterMenu,
 			searchBox = searchBox,
@@ -2005,6 +2219,11 @@ local function LoadPrimeSpellbook()
 				SpellBookFrame.backdrop:ClearAllPoints()
 				SpellBookFrame.backdrop:SetAllPoints(SpellBookFrame)
 			end
+			local firstTab = _G["SpellBookFrameTabButton1"]
+			if firstTab then
+				firstTab:ClearAllPoints()
+				firstTab:SetPoint("BOTTOMLEFT", SpellBookFrame, "BOTTOMLEFT", 0, -30)
+			end
 		end
 	end
 
@@ -2033,15 +2252,21 @@ local function LoadPrimeSpellbook()
 		state.active = true
 		SetNativeSpellWidgetsHidden(true)
 
+		ui.root:SetAlpha(1)
+		ui.root:EnableMouse(true)
 		ui.root:SetSize(winW, BOOK_H)
 		ui.root:Show()
 		if SpellBookFrame.backdrop then
 			SpellBookFrame.backdrop:ClearAllPoints()
 			SpellBookFrame.backdrop:SetAllPoints(ui.root)
 		end
+		local firstTab = _G["SpellBookFrameTabButton1"]
+		if firstTab then
+			firstTab:ClearAllPoints()
+			firstTab:SetPoint("BOTTOMLEFT", ui.root, "BOTTOMLEFT", 0, -30)
+		end
 
 		ui.modeBtn:SetText(wide and tr("1 стр.", "1 pg") or tr("2 стр.", "2 pgs"))
-		if wide then ui.spine:Show() else ui.spine:Hide() end
 
 		local tabX = 10
 		for i = 1, #TAB_ORDER do
@@ -2060,9 +2285,11 @@ local function LoadPrimeSpellbook()
 				if catId == state.cat then
 					tab:SetBackdropBorderColor(1, 0.82, 0)
 					if fs then fs:SetTextColor(1, 0.82, 0) end
+					if tab.activeBar then tab.activeBar:Show() end
 				else
 					tab:SetBackdropBorderColor(unpack(E.media.bordercolor))
 					if fs then fs:SetTextColor(0.9, 0.9, 0.9) end
+					if tab.activeBar then tab.activeBar:Hide() end
 				end
 				tab:Show()
 			else
@@ -2073,12 +2300,97 @@ local function LoadPrimeSpellbook()
 		local availSearch = winW - 10 - ui.filterBtn:GetWidth() - 8 - tabX - 8
 		ui.searchBox:SetWidth(max(76, min(210, availSearch)))
 
+		local classSpecs = (state.cat == CAT_CLASS) and GetClassSpecTabs() or nil
+		local showSpecBar = (classSpecs ~= nil and #classSpecs > 1)
+		if showSpecBar then
+			if state.specTab ~= nil then
+				local foundSpec = false
+				for i = 1, #classSpecs do
+					if classSpecs[i].tab == state.specTab then
+						foundSpec = true
+						break
+					end
+				end
+				if not foundSpec then
+					state.specTab = nil
+				end
+			end
+
+			local choices = {
+				{ isAll = true, name = tr("Все ветки", "All Specs"), icon = "Interface\\Icons\\INV_Misc_Book_09" },
+			}
+			for i = 1, #classSpecs do
+				choices[#choices + 1] = {
+					isAll = false,
+					tab = classSpecs[i].tab,
+					name = classSpecs[i].name,
+					icon = classSpecs[i].icon,
+				}
+			end
+
+			local count = min(#choices, #ui.specTabs)
+			local barW = winW - 28
+			local gap = 6
+			local btnW = floor((barW - gap * (count - 1)) / count)
+
+			for i = 1, #ui.specTabs do
+				local btn = ui.specTabs[i]
+				if i <= count then
+					local c = choices[i]
+					btn.isAll = c.isAll
+					btn.specTabIndex = c.tab
+					btn.icon:SetTexture(c.icon)
+					btn.label:SetText(c.name)
+					btn:SetWidth(btnW)
+					btn:ClearAllPoints()
+					btn:SetPoint("LEFT", ui.specBar, "LEFT", (i - 1) * (btnW + gap), 0)
+
+					local selected
+					if c.isAll then
+						selected = (state.specTab == nil)
+					else
+						selected = (state.specTab == c.tab)
+					end
+					btn.isSelected = selected
+
+					if selected then
+						btn:SetBackdropColor(0.15, 0.14, 0.10, 0.95)
+						btn:SetBackdropBorderColor(1, 0.82, 0)
+						btn.iconHolder:SetBackdropBorderColor(1, 0.82, 0)
+						btn.label:SetTextColor(1, 0.82, 0)
+						btn.activeBar:Show()
+					else
+						btn:SetBackdropColor(0.10, 0.10, 0.10, 0.85)
+						btn:SetBackdropBorderColor(unpack(E.media.bordercolor))
+						btn.iconHolder:SetBackdropBorderColor(unpack(E.media.bordercolor))
+						btn.label:SetTextColor(0.85, 0.85, 0.85)
+						btn.activeBar:Hide()
+					end
+					btn:Show()
+				else
+					btn:Hide()
+				end
+			end
+			ui.specBar:Show()
+		else
+			ui.specBar:Hide()
+		end
+
+		local topStart = showSpecBar and 104 or 70
+		local rowsPerPage = showSpecBar and 5 or ROWS
+
+		ui.spine:ClearAllPoints()
+		ui.spine:SetPoint("TOP", ui.root, "TOP", 0, -(topStart - 2))
+		ui.spine:SetPoint("BOTTOM", ui.root, "BOTTOM", 0, 38)
+		if wide then ui.spine:Show() else ui.spine:Hide() end
+
 		local allRanks = GetCVarBool("ShowAllSpellRanks") and true or false
 		if cfg.highlightUnbound then ScanActionBars() end
 
-		local sections, onlyHiddenPassives = BuildSections(state.cat, state.query, cfg.hidePassives, allRanks)
+		local activeSpecTab = showSpecBar and state.specTab or nil
+		local sections, onlyHiddenPassives = BuildSections(state.cat, state.query, cfg.hidePassives, allRanks, activeSpecTab)
 		local pagesPerSpread = wide and 2 or 1
-		local spreads = FlowSpreads(sections, pagesPerSpread)
+		local spreads = FlowSpreads(sections, pagesPerSpread, rowsPerPage)
 		local totalCards = 0
 		for s = 1, #spreads do totalCards = totalCards + #spreads[s].cards end
 		state.models[state.cat] = { spreads = spreads, total = totalCards, onlyHiddenPassives = onlyHiddenPassives }
@@ -2093,12 +2405,11 @@ local function LoadPrimeSpellbook()
 		local centerGap = wide and 24 or 0
 		local pageW = wide and floor((winW - padX * 2 - centerGap) / 2) or (winW - padX * 2)
 		local colGap = 10
-		local rowGap = 7
+		local rowGap = showSpecBar and 8 or 7
 		local cardW = floor((pageW - colGap) / COLS)
-		local topStart = 70
 		local availH = BOOK_H - topStart - 40
-		local rowStep = floor((availH + rowGap) / ROWS)
-		local cardH = max(50, rowStep - rowGap)
+		local rowStep = floor((availH + rowGap) / rowsPerPage)
+		local cardH = max(50, min(64, rowStep - rowGap))
 
 		local function pageLeftX(side)
 			if side == 1 then return padX end
@@ -2256,6 +2567,12 @@ local function LoadPrimeSpellbook()
 	end
 	HookRetinue()
 	SpellBookFrame:HookScript("OnShow", HookRetinue)
+	if _G.PrimeRetinueUI and type(_G.PrimeRetinueUI.Open) == "function" then
+		hooksecurefunc(_G.PrimeRetinueUI, "Open", function()
+			HookRetinue()
+			DeactivatePrimeSpellbook()
+		end)
+	end
 
 	local ev = CreateFrame("Frame")
 	ev:RegisterEvent("SPELLS_CHANGED")

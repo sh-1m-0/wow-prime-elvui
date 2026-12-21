@@ -12,6 +12,7 @@ local hooksecurefunc = hooksecurefunc
 
 local MICRO_BUTTONS = {
 	"CharacterMicroButton",
+	"PrimeCollectionsMicroButton",
 	"PrimeProfessionsMicroButton",
 	"SpellbookMicroButton",
 	"TalentMicroButton",
@@ -32,6 +33,7 @@ local MICRO_BUTTONS = {
 local OPTIONAL_MICRO = {
 	ArtifactMicroButton = true,
 	PearkMicroButton = true,
+	PrimeCollectionsMicroButton = true,
 	PrimeProfessionsMicroButton = true,
 }
 
@@ -49,6 +51,100 @@ local PRIME_MICRO_GLYPHS = {
 	EncounterJournalMicroButton = {138, 117, 43, 54},
 	HelpMicroButton             = {140, 193, 38, 53},
 }
+
+local function EnsureCollectionsMicroButton()
+	if _G.PrimeCollectionsMicroButton then return _G.PrimeCollectionsMicroButton end
+	if not ElvUI_MicroBar then return nil end
+
+	local b = CreateFrame("Button", "PrimeCollectionsMicroButton", ElvUI_MicroBar)
+	b:RegisterForClicks("LeftButtonUp")
+	b:SetNormalTexture("Interface\\Buttons\\UI-MicroButtonCharacter-Up")
+	b:SetPushedTexture("Interface\\Buttons\\UI-MicroButtonCharacter-Down")
+	b:SetHighlightTexture("Interface\\Buttons\\UI-MicroButton-Hilight")
+
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetDrawLayer("OVERLAY")
+	if HAS_PRIME_MICRO_ART then
+		b.icon:SetTexture(PRIME_ART_PATH.."PrimeCollections")
+	else
+		b.icon:SetTexture("Interface\\Icons\\Ability_Mount_RidingHorse")
+		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	end
+
+	local hooked, hiddenTabs
+	local function restoreTabs()
+		if not hiddenTabs then return end
+		local tabs = hiddenTabs
+		hiddenTabs = nil
+		for tab in pairs(tabs) do
+			if tab and tab.Show then tab:Show() end
+		end
+	end
+	local function refreshTabs(journal)
+		if not hiddenTabs or journal ~= hooked then return end
+		local selected = _G.CollectionsJournal_GetTab and _G.CollectionsJournal_GetTab(journal)
+		if selected and selected > 3 then
+			restoreTabs()
+			return
+		end
+		for i = 4, 6 do
+			local tab = _G["CollectionsJournalTab"..i]
+			if tab and tab:IsShown() then
+				hiddenTabs[tab] = true
+				tab:Hide()
+			end
+		end
+	end
+
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(GetLocale() == "ruRU" and "Спутники и транспорт" or "Pets & Mounts")
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	b:SetScript("OnClick", function()
+		if InCombatLockdown() then return end
+		if type(_G.ToggleCollectionsJournal) ~= "function" then
+			if _G.BOOKTYPE_MOUNT and _G.ToggleSpellBook then
+				_G.ToggleSpellBook(_G.BOOKTYPE_MOUNT)
+			end
+			return
+		end
+		if not (_G.CollectionsJournal and _G.CollectionsJournal:IsShown()) and _G.PrimeHub and _G.PrimeHub.CloseSpellbook then
+			_G.PrimeHub.CloseSpellbook()
+		end
+		_G.ToggleCollectionsJournal()
+		local journal = _G.CollectionsJournal
+		if not journal or not journal:IsShown() then return end
+		if not (_G.CollectionsJournalTab4 and _G.CollectionsJournalTab5 and _G.CollectionsJournalTab6
+			and _G.COLLECTIONS_NEWS_LABEL and _G.COLLECTIONS_AURAS_LABEL and _G.COLLECTIONS_TOYS_LABEL
+			and type(_G.CollectionsJournal_GetTab) == "function"
+			and type(_G.CollectionsJournal_SetTab) == "function"
+			and type(_G.CollectionsJournal_UpdateSelectedTab) == "function") then
+			return
+		end
+		if not hooked then
+			hooked = journal
+			journal:HookScript("OnHide", restoreTabs)
+			hooksecurefunc("CollectionsJournal_UpdateSelectedTab", refreshTabs)
+		end
+		if (_G.CollectionsJournal_GetTab(journal) or 0) > 3 then
+			_G.CollectionsJournal_SetTab(journal, 1)
+		end
+		hiddenTabs = hiddenTabs or {}
+		refreshTabs(journal)
+	end)
+	b:HookScript("OnMouseDown", function(self)
+		if self.icon then self.icon:SetVertexColor(0.65, 0.65, 0.65) end
+	end)
+	b:HookScript("OnMouseUp", function(self)
+		if self.icon then self.icon:SetVertexColor(1, 1, 1) end
+	end)
+	b:Show()
+	return b
+end
 
 local function EnsureProfessionsMicroButton()
 	if not HAS_PRIME_MICRO_ART then return nil end
@@ -189,6 +285,31 @@ local function ApplyPrimeMicroIcon(button)
 		button.elvPrimeMark:SetDrawLayer("ARTWORK", 2)
 		button.elvPrimeMark:Show()
 		SyncPrimeMarkState(button)
+		return true
+	end
+
+	if name == "PrimeCollectionsMicroButton" then
+		local norm = button:GetNormalTexture()
+		local pushed = button:GetPushedTexture()
+		local disabled = button:GetDisabledTexture()
+		if norm then norm:SetAlpha(0) end
+		if pushed then pushed:SetAlpha(0) end
+		if disabled then disabled:SetAlpha(0) end
+
+		if button.icon then
+			if HAS_PRIME_MICRO_ART then
+				button.icon:SetTexture(PRIME_ART_PATH.."PrimeCollections")
+				button.icon:SetTexCoord(0, 1, 0, 1)
+			else
+				button.icon:SetTexture("Interface\\Icons\\Ability_Mount_RidingHorse")
+				button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			end
+			button.icon:ClearAllPoints()
+			button.icon:SetSize(side, side)
+			button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)
+			button.icon:SetDrawLayer("ARTWORK", 2)
+			button.icon:Show()
+		end
 		return true
 	end
 
@@ -878,12 +999,13 @@ function AB:SetupMicroBar()
 	microBar.visibility:SetScript("OnShow", function() microBar:Show() end)
 	microBar.visibility:SetScript("OnHide", function() microBar:Hide() end)
 
+	EnsureCollectionsMicroButton()
 	EnsureProfessionsMicroButton()
 
 	for i = 1, #MICRO_BUTTONS do
 		local name = MICRO_BUTTONS[i]
 		local btn = _G[name]
-		if btn and (not OPTIONAL_MICRO[name] or name == "PrimeProfessionsMicroButton") then
+		if btn and (not OPTIONAL_MICRO[name] or name == "PrimeProfessionsMicroButton" or name == "PrimeCollectionsMicroButton") then
 			pcall(self.HandleMicroButton, self, btn)
 			btn._elv_taken = true
 			btn:SetParent(ElvUI_MicroBar)

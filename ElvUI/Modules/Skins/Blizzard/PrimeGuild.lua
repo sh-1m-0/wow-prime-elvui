@@ -3,1076 +3,193 @@ local S = E:GetModule("Skins")
 
 --Lua functions
 local _G = _G
-local pairs, ipairs, select, type, tostring, unpack = pairs, ipairs, select, type, tostring, unpack
-local find, format, lower, match = string.find, string.format, string.lower, string.match
-local abs = math.abs
+local ipairs, select, type, unpack = ipairs, select, type, unpack
+local abs, floor, max = math.abs, math.floor, math.max
+local find, lower = string.find, string.lower
 
 --WoW API / Variables
+local CreateFrame = CreateFrame
 local hooksecurefunc = hooksecurefunc
-local UIParent = UIParent
 
-local SKIP_ROOTS = {
-	GuildBankFrame = true,
-	GuildRegistrarFrame = true,
-	FriendsFrame = true,
-	ElvUI_StaticPopup1 = true,
-}
+-- Base WoW Prime GuildFrame is 338x424; widen by +82px (to 420px) so bottom texts,
+-- column headers and Russian zone names never overlap.
+local BASE_W = 338
+local TARGET_W = 420
+local EXTRA_W = TARGET_W - BASE_W -- +82
+local POPUP_OFFSET_X = 36 -- clears the 32px right-side tabs
 
-local function IsProtectedTexturePath(tex)
-	if type(tex) ~= "string" then return false end
-	local lt = lower(tex)
-	-- Never protect border/ring/background frames even if "tabard" or "emblem" is in their name
-	if find(lt, "border", 1, true)
-		or find(lt, "ring", 1, true)
-		or find(lt, "tabardbackground", 1, true)
-		or find(lt, "tabardframe", 1, true)
-		or find(lt, "portrait", 1, true)
-	then
-		return false
-	end
-	if find(lt, "interface\\icons\\", 1, true)
-		or find(lt, "icons-classes", 1, true)
-		or find(lt, "ui-charactercreate-classes", 1, true)
-		or find(lt, "guildemblem", 1, true)
-		or find(lt, "emblem", 1, true)
-		or find(lt, "raidtargeting", 1, true)
-		or find(lt, "lfg-icon", 1, true)
-		or find(lt, "coin", 1, true)
-		or find(lt, "moneyframe", 1, true)
-		or find(lt, "elvui", 1, true)
-		or find(lt, "white8x8", 1, true)
-		or find(lt, "highlight", 1, true)
-		or find(lt, "ui-checkbox", 1, true)
-		or find(lt, "checkmark", 1, true)
-		or find(lt, "pvp-currency", 1, true)
-		or find(lt, "pvp-horde", 1, true)
-		or find(lt, "pvp-alliance", 1, true)
-		or find(lt, "horde", 1, true)
-		or find(lt, "alliance", 1, true)
-		or find(lt, "faction", 1, true)
-		or find(lt, "pvprankbadges", 1, true)
-		or find(lt, "ui-group-loot", 1, true)
-		or find(lt, "ui-microbutton", 1, true)
-	then
-		return true
-	end
-	return false
+local function HideRegion(r)
+	if not r then return end
+	if r.SetTexture then r:SetTexture(nil) end
+	if r.Hide then r:Hide() end
 end
 
-local function IsChromeTexturePath(tex)
-	if type(tex) ~= "string" then return false end
-	local lt = lower(tex)
-	if IsProtectedTexturePath(tex) then return false end
-	if find(lt, "framegeneral", 1, true)
-		or find(lt, "ui-frame-", 1, true)
-		or find(lt, "ui-background-", 1, true)
-		or find(lt, "ui-dialogbox", 1, true)
-		or find(lt, "paperdollinfoframe", 1, true)
-		or find(lt, "friendsframe", 1, true)
-		or find(lt, "guildframe", 1, true)
-		or find(lt, "guildchallenges", 1, true)
-		or find(lt, "guildroster", 1, true)
-		or find(lt, "guildperks", 1, true)
-		or find(lt, "guildrewards", 1, true)
-		or find(lt, "guildnews", 1, true)
-		or find(lt, "guildinfo", 1, true)
-		or find(lt, "tabardbackground", 1, true)
-		or find(lt, "tabardborder", 1, true)
-		or find(lt, "spellbook", 1, true)
-		or find(lt, "whoframe-columntabs", 1, true)
-		or find(lt, "ui-panel-", 1, true)
-		or find(lt, "common-border", 1, true)
-		or find(lt, "parchment", 1, true)
-		or find(lt, "rock", 1, true)
-		or find(lt, "marble", 1, true)
-		or find(lt, "portrait", 1, true)
-		or find(lt, "ring", 1, true)
-		or find(lt, "border", 1, true)
-		or find(lt, "edge", 1, true)
-		or find(lt, "corner", 1, true)
-		or find(lt, "titlebg", 1, true)
-		or find(lt, "topbg", 1, true)
-		or find(lt, "popup", 1, true)
-		or find(lt, "plaque", 1, true)
-		or find(lt, "inset", 1, true)
-	then
-		return true
-	end
-	return false
-end
-
-local function IsElvUIBackdropFrame(obj)
-	if not obj or not obj.template then return false end
-	local parent = obj.GetParent and obj:GetParent()
-	if parent and parent.backdrop == obj then
-		return true
-	end
-	return false
-end
-
-local function StripChromeRegions(frame, aggressive)
-	if not frame or not frame.GetNumRegions then return end
-	for i = 1, frame:GetNumRegions() do
-		local region = select(i, frame:GetRegions())
-		if region and region:IsObjectType("Texture") then
-			local layer = region:GetDrawLayer()
-			local tex = region:GetTexture()
-			if layer ~= "HIGHLIGHT" and not IsProtectedTexturePath(tex) then
-				if aggressive or IsChromeTexturePath(tex) then
-					region:SetTexture(nil)
-					region:Hide()
-				end
-			end
-		end
-	end
-end
-
-local function IsDropDownFrame(frame)
-	local name = frame:GetName()
-	if not name then return false end
-	local lname = lower(name)
-	if find(lname, "dropdown", 1, true) and _G[name .. "Button"] and (_G[name .. "Left"] or _G[name .. "Middle"]) then
-		return true
-	end
-	if _G[name .. "Left"] and _G[name .. "Middle"] and _G[name .. "Right"] and _G[name .. "Button"] then
-		return true
-	end
-	return false
-end
-
-local function IsScrollBarSlider(frame)
-	if not frame:IsObjectType("Slider") then return false end
-	local name = frame:GetName()
-	if name then
-		if _G[name .. "ScrollUpButton"] or _G[name .. "ScrollDownButton"] or _G[name .. "UpButton"] or _G[name .. "DownButton"] then
-			return true
-		end
-		if find(lower(name), "scrollbar", 1, true) or find(lower(name), "scroll", 1, true) then
-			return true
-		end
-	end
-	if frame.ScrollUpButton or frame.ScrollDownButton or frame.scrollUp or frame.scrollDown or frame.thumbTexture then
-		return true
-	end
-	local parent = frame:GetParent()
-	if parent and parent.IsObjectType and parent:IsObjectType("ScrollFrame") then
-		return true
-	end
-	return false
-end
-
-local function SkinGuildScrollBar(sb)
-	if not sb or sb._primeScrollSkinned then return end
-
-	-- Ensure S:HandleScrollBar can find HybridScrollFrame up/down buttons
-	local parent = sb:GetParent()
-	if parent then
-		if not parent.scrollUp and (sb.scrollUp or sb.ScrollUpButton) then
-			parent.scrollUp = sb.scrollUp or sb.ScrollUpButton
-		end
-		if not parent.scrollDown and (sb.scrollDown or sb.ScrollDownButton) then
-			parent.scrollDown = sb.scrollDown or sb.ScrollDownButton
-		end
-	end
-
-	pcall(S.HandleScrollBar, S, sb)
-
-	-- Fallback: skin any remaining Blizzard up/down child buttons directly on the scrollbar
-	if sb.GetNumChildren then
-		for i = 1, sb:GetNumChildren() do
-			local child = select(i, sb:GetChildren())
-			if child and child:IsObjectType("Button") and not child.backdrop and not child.isSkinned then
-				local cname = lower(child:GetName() or "")
-				local nt = child.GetNormalTexture and child:GetNormalTexture()
-				local ntex = nt and lower(tostring(nt:GetTexture() or "")) or ""
-				if find(cname, "up", 1, true) or find(ntex, "scrollup", 1, true) then
-					pcall(S.HandleNextPrevButton, S, child, "up")
-					child.isSkinned = true
-				elseif find(cname, "down", 1, true) or find(ntex, "scrolldown", 1, true) then
-					pcall(S.HandleNextPrevButton, S, child, "down")
-					child.isSkinned = true
-				end
-			end
-		end
-	end
-
-	-- Nudge scrollbar slightly down at the top if its Up button would collide with column headers
-	if sb.GetNumPoints and sb:GetNumPoints() >= 2 then
-		local p1, rel1, rp1, x1, y1 = sb:GetPoint(1)
-		local p2, rel2, rp2, x2, y2 = sb:GetPoint(2)
-		if p1 and p2 and find(tostring(p1), "TOP", 1, true) and y1 and y1 > -16 then
-			sb:ClearAllPoints()
-			sb:Point(p1, rel1, rp1, x1 or 0, -18)
-			sb:Point(p2, rel2, rp2, x2 or 0, (y2 and y2 < 16) and 18 or (y2 or 18))
-		end
-	end
-
-	sb._primeScrollSkinned = true
-end
-
-local function IsCloseButton(btn)
-	local name = btn:GetName() or ""
-	if find(lower(name), "closebutton", 1, true) or find(lower(name), "closebtn", 1, true) then
-		return true
-	end
-	local nt = btn.GetNormalTexture and btn:GetNormalTexture()
-	local tex = nt and nt:GetTexture()
-	if type(tex) == "string" and find(lower(tex), "minimizebutton", 1, true) then
-		return true
-	end
-	return false
-end
-
-local function IsColumnHeaderButton(btn)
-	local name = btn:GetName() or ""
-	local lname = lower(name)
-	if find(lname, "columnbutton", 1, true) or find(lname, "columnheader", 1, true) or find(lname, "sortbutton", 1, true) then
-		return true
-	end
-	for i = 1, btn:GetNumRegions() do
-		local r = select(i, btn:GetRegions())
-		if r and r:IsObjectType("Texture") then
-			local tex = r:GetTexture()
-			if type(tex) == "string" and find(lower(tex), "columntabs", 1, true) then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-local function IsBottomPanelTab(btn)
-	local name = btn:GetName() or ""
-	if find(lower(name), "tab%d+$") then
-		if _G[name .. "Left"] and _G[name .. "Middle"] and _G[name .. "Right"] then
-			return true
-		end
-		if btn.Left and btn.Middle and btn.Right then
-			return true
-		end
-	end
-	return false
-end
-
-local function IsSideIconTab(btn, rootFrame)
-	if not btn:IsObjectType("Button") and not btn:IsObjectType("CheckButton") then return false end
-	if IsCloseButton(btn) or IsBottomPanelTab(btn) then return false end
-
-	local w = btn:GetWidth() or 0
-	local h = btn:GetHeight() or 0
-	if w < 20 or w > 64 or h < 20 or h > 64 then return false end
-
-	-- 1. Geometric detection: right-edge tabs attached outside the right side of the Guild frame
-	if rootFrame and rootFrame.GetRight and btn.GetLeft then
-		local rRight = rootFrame:GetRight()
-		local bLeft = btn:GetLeft()
-		if rRight and bLeft and bLeft >= (rRight - 18) then
-			return true
-		end
-	end
-
-	-- 2. Texture/name detection for Blizzard side-tab backgrounds
-	for i = 1, btn:GetNumRegions() do
-		local r = select(i, btn:GetRegions())
-		if r and r:IsObjectType("Texture") then
-			local tex = r:GetTexture()
-			if type(tex) == "string" then
-				local lt = lower(tex)
-				if find(lt, "spellbook-tab-background", 1, true)
-					or find(lt, "skillline", 1, true)
-					or find(lt, "tab-background", 1, true)
-					or find(lt, "guildframe-tab", 1, true)
-				then
-					return true
-				end
-			end
-		end
-	end
-
-	return false
-end
-
-local function IsUIPanelButton(btn)
-	local name = btn:GetName()
-	if name and _G[name .. "Left"] and _G[name .. "Right"] then
-		return true
-	end
-	if btn.Left and btn.Middle and btn.Right then
-		return true
-	end
-	local nt = btn.GetNormalTexture and btn:GetNormalTexture()
-	local tex = nt and nt:GetTexture()
-	if type(tex) == "string" then
-		local lt = lower(tex)
-		if find(lt, "ui-panel-button", 1, true) or find(lt, "ui-dialogbox-button", 1, true) then
-			return true
-		end
-	end
-	return false
-end
-
-local function IsTabFrameBgPath(tex)
-	if type(tex) ~= "string" then return true end
-	local lt = lower(tex)
-	return find(lt, "tab-background", 1, true)
-		or find(lt, "skillline", 1, true)
-		or find(lt, "spellbook-tab", 1, true)
-		or find(lt, "border", 1, true)
-		or find(lt, "frame", 1, true)
-		or find(lt, "highlight", 1, true)
-		or find(lt, "checked", 1, true)
-		or find(lt, "pushed", 1, true)
-		or find(lt, "quickslot", 1, true)
-end
-
-local function SkinSideIconTab(tab)
-	if tab._primeSideTabSkinned then return end
-
-	local name = tab:GetName()
-	local iconTex = tab.Icon or tab.icon or (name and (_G[name .. "Icon"] or _G[name .. "IconTexture"]))
-
-	-- Try NormalTexture if it looks like an icon (not a frame/tab holder)
-	local nt = tab.GetNormalTexture and tab:GetNormalTexture()
-	if not iconTex and nt and nt:GetTexture() and not IsTabFrameBgPath(nt:GetTexture()) then
-		iconTex = nt
-	end
-
-	-- Fallback: pick the best ARTWORK/OVERLAY texture region that isn't a tab border/background
-	if not iconTex then
-		for i = 1, tab:GetNumRegions() do
-			local r = select(i, tab:GetRegions())
-			if r and r:IsObjectType("Texture") then
-				local tex = r:GetTexture()
-				local layer = r:GetDrawLayer()
-				if tex and layer ~= "HIGHLIGHT" and not IsTabFrameBgPath(tex) then
-					iconTex = r
-					break
-				end
-			end
-		end
-	end
-
-	-- Hide all Blizzard tab-holder / gold-border textures, keeping only icon + highlight/checked
-	local checkedTex = tab.GetCheckedTexture and tab:GetCheckedTexture()
-	for i = 1, tab:GetNumRegions() do
-		local r = select(i, tab:GetRegions())
-		if r and r:IsObjectType("Texture") then
-			local layer = r:GetDrawLayer()
-			if r ~= iconTex and r ~= checkedTex and layer ~= "HIGHLIGHT" then
-				r:SetTexture(nil)
-				r:Hide()
-			end
-		end
-	end
-
-	tab:SetTemplate("Default")
-	tab:StyleButton(nil, true)
-
-	if iconTex then
-		iconTex:SetDrawLayer("ARTWORK")
-		iconTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		iconTex:ClearAllPoints()
-		iconTex:SetInside(tab, 2, 2)
-		iconTex:Show()
-	end
-
-	tab._primeSideTabSkinned = true
-end
-
-local function CropChildIcons(frame)
+local function StripKeep(frame, keep)
 	if not frame or not frame.GetNumRegions then return end
 	for i = 1, frame:GetNumRegions() do
 		local r = select(i, frame:GetRegions())
-		if r and r:IsObjectType("Texture") and not r._primeIconCropped then
-			local tex = r:GetTexture()
-			if type(tex) == "string" and find(lower(tex), "interface\\icons\\", 1, true) then
-				local w = r:GetWidth() or 0
-				local h = r:GetHeight() or 0
-				if w >= 16 and h >= 16 and abs(w - h) <= 4 then
-					r:SetTexCoord(unpack(E.TexCoords))
-					r._primeIconCropped = true
-				end
+		if r and r:IsObjectType("Texture") and (not keep or not keep[r]) then
+			if r:GetDrawLayer() ~= "HIGHLIGHT" then
+				HideRegion(r)
 			end
 		end
 	end
 end
 
-local function StripColorCodes(txt)
-	if type(txt) ~= "string" then return "" end
-	local s = string.gsub(txt, "|c%x%x%x%x%x%x%x%x", "")
-	s = string.gsub(s, "|r", "")
-	return s
+local function SkinScrollBar(sb)
+	if not sb or sb._primeGuildSB then return end
+	sb._primeGuildSB = true
+	local name = sb:GetName()
+	if name then
+		for _, suffix in ipairs({ "BG", "Top", "Bottom", "Middle", "Track" }) do
+			HideRegion(_G[name .. suffix])
+		end
+	end
+	S:HandleScrollBar(sb)
 end
 
-local function SetFontSizeSafe(fs, newSize)
-	if not fs or not fs.GetFont or not fs.SetFont then return end
-	local font, size, flags = fs:GetFont()
-	if font and size and size > newSize then
-		fs:SetFont(font, newSize, flags)
-	end
-end
-
-local function PlaceFactionBeforeTitle(factionFrame, titleFS, rootFrame)
-	if not factionFrame or not rootFrame then return end
-
-	local anchor = rootFrame._primeFactionAnchor
-	if not anchor then
-		anchor = CreateFrame("Frame", nil, rootFrame)
-		anchor:Size(20, 20)
-		anchor:SetFrameLevel(rootFrame:GetFrameLevel() + 3)
-		rootFrame._primeFactionAnchor = anchor
-	end
-
-	anchor:ClearAllPoints()
-	if titleFS and titleFS.GetStringWidth then
-		local strW = titleFS:GetStringWidth() or 0
-		if strW > 4 then
-			local halfW = math.floor(strW * 0.5 + 0.5)
-			anchor:Point("RIGHT", titleFS, "CENTER", -(halfW + 2), -9)
-		else
-			anchor:Point("RIGHT", titleFS, "LEFT", -2, -9)
-		end
-	else
-		anchor:Point("TOPLEFT", rootFrame, "TOPLEFT", 58, -8)
-	end
-
-	-- Keep the visible emblem inside the medallion frame crisp (~20-22px) without over-shrinking padded containers
-	local curW = factionFrame:GetWidth() or 28
-	local scale = (curW > 28) and (28 / curW) or 0.85
-	if scale < 0.72 then scale = 0.72 elseif scale > 0.9 then scale = 0.9 end
-	factionFrame:SetScale(scale)
-	if factionFrame.SetFrameLevel then
-		factionFrame:SetFrameLevel(rootFrame:GetFrameLevel() + 4)
-	end
-	factionFrame:ClearAllPoints()
-	factionFrame:Point("CENTER", anchor, "CENTER", 0, 0)
-	factionFrame:Show()
-end
-
-local function CleanTopLeftEmblemChrome(rootFrame)
-	if not rootFrame or rootFrame._primeEmblemCleaned then return end
-	if not rootFrame:IsShown() then return end
-
-	local rootTop = rootFrame.GetTop and rootFrame:GetTop()
-	local rootLeft = rootFrame.GetLeft and rootFrame:GetLeft()
-	local rootRight = rootFrame.GetRight and rootFrame:GetRight()
-	if not rootTop or not rootLeft or not rootRight then return end
-	local rootCenterX = (rootLeft + rootRight) * 0.5
-
-	local emblemTex, levelFS, factionFrame, titleFS
-
-	-- Pass 1: strip Blizzard circular rings/tabard chrome and discover emblem, level, overhanging faction medallion, and title
-	local function scan(f, depth)
-		if not f or depth > 4 or IsElvUIBackdropFrame(f) or f == rootFrame._primeEmblemBox or f == rootFrame._primeFactionAnchor then return end
-		local fname = lower(f:GetName() or "")
-
-		-- Exact match for the overhanging Horde/Alliance medallion child frame at top-left
-		if depth > 0 and not factionFrame and f.GetTop and f:GetTop() and f:GetTop() > (rootTop + 1) then
-			local fW = f:GetWidth() or 999
-			local fH = f:GetHeight() or 999
-			if (find(fname, "faction", 1, true) or find(fname, "portrait", 1, true) or (fW <= 44 and fH <= 44))
-				and not find(fname, "close", 1, true)
-				and not find(fname, "tab", 1, true)
-			then
-				factionFrame = f
-				return -- preserve all internal faction medallion textures untouched!
-			end
-		end
-
-		local isHeaderDecor = find(fname, "level", 1, true)
-			or find(fname, "tabard", 1, true)
-			or find(fname, "emblem", 1, true)
-			or find(fname, "portrait", 1, true)
-
-		if isHeaderDecor then
-			StripChromeRegions(f, false)
-		end
-
-		if f.GetNumRegions then
-			for i = 1, f:GetNumRegions() do
-				local r = select(i, f:GetRegions())
-				if r and r:IsObjectType("Texture") and r:IsShown() then
-					local rawTex = r:GetTexture()
-					local tex = lower(tostring(rawTex or ""))
-					local isFactionTex = find(tex, "horde", 1, true)
-						or find(tex, "alliance", 1, true)
-						or find(tex, "faction", 1, true)
-						or find(tex, "pvp", 1, true)
-
-					if find(tex, "tabard", 1, true) and not find(tex, "emblem", 1, true) then
-						r:SetTexture(nil)
-						r:Hide()
-					elseif (find(tex, "ring", 1, true) or find(tex, "circle", 1, true)) and not isFactionTex then
-						r:SetTexture(nil)
-						r:Hide()
-					elseif find(tex, "emblem", 1, true) then
-						emblemTex = emblemTex or r
-					end
-				elseif r and r:IsObjectType("FontString") then
-					local rawTxt = r:GetText()
-					if type(rawTxt) == "string" and rawTxt ~= "" then
-						local cleanTxt = StripColorCodes(rawTxt)
-						local rTop = r.GetTop and r:GetTop()
-						local rLeft = r.GetLeft and r:GetLeft()
-						local rRight = r.GetRight and r:GetRight()
-						if match(cleanTxt, "^%s*%d+%s*$") and rTop and rTop > (rootTop - 75) and rLeft and rLeft < (rootLeft + 75) then
-							levelFS = levelFS or r
-						elseif rTop and rTop > (rootTop - 32) and rLeft and rRight then
-							local rCenterX = (rLeft + rRight) * 0.5
-							if abs(rCenterX - rootCenterX) < 70 and not find(cleanTxt, "Просмотр", 1, true) then
-								titleFS = titleFS or r
-							end
-						end
-					end
-				end
-			end
-		end
-
-		if f.GetNumChildren then
-			for i = 1, f:GetNumChildren() do
-				scan(select(i, f:GetChildren()), depth + 1)
-			end
-		end
-	end
-
-	scan(rootFrame, 0)
-
-	-- Pass 2: Build crisp 42x42 ElvUI square emblem box in top-left corner with level number inside bottom-right
-	if emblemTex or levelFS then
-		local box = rootFrame._primeEmblemBox
-		if not box then
-			box = CreateFrame("Frame", nil, rootFrame)
-			box:Size(42, 42)
-			box:Point("TOPLEFT", rootFrame, "TOPLEFT", 10, -8)
-			box:SetTemplate("Default")
-			box:SetFrameLevel(rootFrame:GetFrameLevel() + 2)
-			rootFrame._primeEmblemBox = box
-		end
-
-		if emblemTex then
-			emblemTex:SetParent(box)
-			emblemTex:SetDrawLayer("ARTWORK")
-			emblemTex:Size(34, 34)
-			emblemTex:ClearAllPoints()
-			emblemTex:Point("CENTER", box, "CENTER", 0, 1)
-			emblemTex:Show()
-		end
-
-		if levelFS then
-			levelFS:SetParent(box)
-			levelFS:SetDrawLayer("OVERLAY")
-			local font, _, _ = levelFS:GetFont()
-			if font then
-				levelFS:SetFont(font, 11, "OUTLINE")
-			end
-			levelFS:ClearAllPoints()
-			levelFS:Point("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 2)
-			levelFS:SetJustifyH("RIGHT")
-			levelFS:Show()
-		end
-	end
-
-	-- Pass 3: Place scaled faction medallion cleanly in the top header right before the guild title ("Wet Lips(22)")
-	if factionFrame then
-		PlaceFactionBeforeTitle(factionFrame, titleFS, rootFrame)
-
-		if titleFS and not titleFS._primeTitleFactionHooked then
-			titleFS._primeTitleFactionHooked = true
-			if titleFS.SetText then
-				hooksecurefunc(titleFS, "SetText", function(self)
-					PlaceFactionBeforeTitle(factionFrame, self, rootFrame)
-				end)
-			end
-		end
-	end
-
-	rootFrame._primeEmblemCleaned = true
-end
-
-local function ClampFontStringOverflow(r, rootFrame)
-	if not r or not rootFrame or r._primeClamping then return end
-	local rawTxt = r.GetText and r:GetText()
-	if type(rawTxt) ~= "string" or rawTxt == "" then return end
-
-	local rootRight = rootFrame.GetRight and rootFrame:GetRight()
-	local rootLeft = rootFrame.GetLeft and rootFrame:GetLeft()
-	if not rootRight then return end
-
-	local cleanTxt = StripColorCodes(rawTxt)
-	if find(cleanTxt, "Дневной лимит", 1, true) then
-		r._primeClamping = true
-		SetFontSizeSafe(r, 10)
-		local rLeft = r.GetLeft and r:GetLeft()
-		if rLeft then
-			local avail = rootRight - rLeft - 14
-			if avail > 120 and r.GetStringWidth and r:GetStringWidth() > avail then
-				SetFontSizeSafe(r, 9)
-			end
-			if avail > 120 and r.GetStringWidth and r:GetStringWidth() > avail then
-				r:SetWidth(avail)
-				if r.SetWordWrap then r:SetWordWrap(true) end
-			end
-		end
-		r._primeClamping = nil
-		return
-	end
-
-	if r:IsShown() and r.GetLeft and r.GetRight and r.GetStringWidth then
-		local rRight = r:GetRight()
-		local rLeft = r:GetLeft()
-		if rRight and rLeft and rLeft >= (rootLeft or 0) and rRight > (rootRight - 10) then
-			local avail = rootRight - rLeft - 14
-			if avail > 80 and r:GetStringWidth() > avail then
-				r._primeClamping = true
-				local font, size, flags = r:GetFont()
-				if font and size and size > 9 then
-					local targetSize = (size >= 12) and 10 or 9
-					r:SetFont(font, targetSize, flags)
-				end
-				if r:GetStringWidth() > avail then
-					r:SetWidth(avail)
-				end
-				r._primeClamping = nil
-			end
-		end
-	end
-end
-
-local function HookFontStringOverflow(r, rootFrame)
-	if not r or r._primeTextHooked then return end
-	r._primeTextHooked = true
-	if r.SetText then
-		hooksecurefunc(r, "SetText", function(self)
-			ClampFontStringOverflow(self, rootFrame)
-		end)
-	end
-	if r.SetFormattedText then
-		hooksecurefunc(r, "SetFormattedText", function(self)
-			ClampFontStringOverflow(self, rootFrame)
-		end)
-	end
-end
-
-local function FixBottomRosterOverlap(rootFrame)
-	if not rootFrame then return end
-
-	local offlineCheck, offlineLabel, onlineLabel, onlineCount
-
-	local function scan(f, depth)
-		if not f or depth > 6 or IsElvUIBackdropFrame(f) then return end
-		if f.GetNumRegions then
-			for i = 1, f:GetNumRegions() do
-				local r = select(i, f:GetRegions())
-				if r and r:IsObjectType("FontString") then
-					HookFontStringOverflow(r, rootFrame)
-					local rawTxt = r:GetText()
-					if type(rawTxt) == "string" and rawTxt ~= "" then
-						local cleanTxt = StripColorCodes(rawTxt)
-						if find(cleanTxt, "Участников в сети", 1, true) or find(cleanTxt, "Members Online", 1, true) then
-							onlineLabel = r
-						elseif match(cleanTxt, "^%s*%d+%s*/%s*%d+%s*$") then
-							-- Match "2 / 46" online counter (exclude big XP numbers like "1 236 109 / 17 800 000")
-							onlineCount = r
-						elseif find(cleanTxt, "Показывать отсутствующих", 1, true) or find(cleanTxt, "Show Offline", 1, true) then
-							offlineLabel = r
-							if f:IsObjectType("CheckButton") then
-								offlineCheck = f
-							end
-						else
-							ClampFontStringOverflow(r, rootFrame)
-						end
-					end
-				end
-			end
-		end
-		if f.GetNumChildren then
-			for i = 1, f:GetNumChildren() do
-				scan(select(i, f:GetChildren()), depth + 1)
-			end
-		end
-	end
-
-	scan(rootFrame, 0)
-
-	-- Fix bottom-left "Показывать отсутствующих" checkbox + label
-	if offlineCheck then
-		offlineLabel = offlineLabel or offlineCheck.text or (offlineCheck:GetName() and _G[offlineCheck:GetName() .. "Text"])
-		if not offlineCheck._primePosFixed then
-			local p1, rel, p2, x, y = offlineCheck:GetPoint(1)
-			if p1 and rel and p2 then
-				offlineCheck:ClearAllPoints()
-				offlineCheck:Point("BOTTOMLEFT", rel, "BOTTOMLEFT", 6, (y and y >= 0 and y <= 20) and y or 5)
-			end
-			offlineCheck._primePosFixed = true
-		end
-	end
-
-	if offlineLabel then
-		SetFontSizeSafe(offlineLabel, 9)
-		if offlineCheck then
-			offlineLabel:ClearAllPoints()
-			offlineLabel:Point("LEFT", offlineCheck, "RIGHT", 2, 0)
-		end
-	end
-
-	-- Fix bottom-right "Участников в сети: 2 / 46"
-	if onlineLabel or onlineCount then
-		local anchorParent = (offlineCheck and offlineCheck:GetParent()) or rootFrame
-		SetFontSizeSafe(onlineCount, 9)
-		SetFontSizeSafe(onlineLabel, 9)
-
-		if onlineCount and onlineLabel and onlineCount ~= onlineLabel then
-			onlineCount:ClearAllPoints()
-			onlineCount:Point("BOTTOMRIGHT", anchorParent, "BOTTOMRIGHT", -10, 10)
-			onlineCount:SetJustifyH("RIGHT")
-
-			onlineLabel:ClearAllPoints()
-			onlineLabel:Point("RIGHT", onlineCount, "LEFT", -6, 0)
-			onlineLabel:SetJustifyH("RIGHT")
-		elseif onlineLabel then
-			onlineLabel:ClearAllPoints()
-			onlineLabel:Point("BOTTOMRIGHT", anchorParent, "BOTTOMRIGHT", -10, 10)
-			onlineLabel:SetJustifyH("RIGHT")
-		end
-
-		-- If both sides are still tight on narrow windows, cap offlineLabel width cleanly
-		if offlineLabel and onlineLabel and offlineLabel.GetLeft and onlineLabel.GetLeft then
-			local oL = offlineLabel:GetLeft()
-			local rL = onlineLabel:GetLeft()
-			if oL and rL and (rL - oL) > 60 then
-				local maxW = rL - oL - 6
-				if offlineLabel:GetStringWidth() > maxW then
-					offlineLabel:SetWidth(maxW)
-					if offlineLabel.SetWordWrap then offlineLabel:SetWordWrap(false) end
-				end
-			end
-		end
-	end
-end
-
-local SkinGuildTree, SkinGuildRoot, IsSideDetailPopup
-
-local function ScheduleGuildRefresh(target, rootFrame, depth)
-	local function run()
-		if rootFrame and rootFrame:IsShown() then
-			SkinGuildTree(target, rootFrame, depth, {})
-			FixBottomRosterOverlap(rootFrame)
-		end
-	end
-	E:Delay(0.03, run)
-	E:Delay(0.25, run)
-	E:Delay(0.6, run)
-end
-
-local function HookPanelOnShow(panel, rootFrame)
-	if not panel or panel._primeGuildShowHooked then return end
-	panel._primeGuildShowHooked = true
-	panel:HookScript("OnShow", function(self)
-		ScheduleGuildRefresh(self, rootFrame, 1)
-	end)
-end
-
-SkinGuildTree = function(obj, rootFrame, depth, seen)
-	if not obj or seen[obj] or depth > 6 then return end
-	seen[obj] = true
-
-	-- Skip ONLY ElvUI-generated backdrop child frames, never real UI containers/panels!
-	if IsElvUIBackdropFrame(obj) then
-		return
-	end
-
-	local otype = obj:GetObjectType()
-	local name = obj:GetName() or ""
-	local lname = lower(name)
-
-	if depth > 0 then
-		if otype == "CheckButton" then
-			if IsSideIconTab(obj, rootFrame) then
-				SkinSideIconTab(obj)
-				if not obj._primeTabClickHooked then
-					obj._primeTabClickHooked = true
-					obj:HookScript("OnClick", function()
-						ScheduleGuildRefresh(rootFrame, rootFrame, 0)
-					end)
-				end
-				return
-			elseif not obj.isSkinned and not obj.backdrop then
-				S:HandleCheckBox(obj)
-			end
-			return
-		elseif otype == "EditBox" then
-			if not obj.backdrop then
-				S:HandleEditBox(obj)
-			end
-			return
-		elseif otype == "StatusBar" then
-			if not obj.backdrop then
-				obj:StripTextures()
-				obj:SetStatusBarTexture(E.media.normTex)
-				obj:CreateBackdrop("Default")
-			end
-			return
-		elseif otype == "Slider" then
-			if IsScrollBarSlider(obj) then
-				SkinGuildScrollBar(obj)
-			elseif not obj.backdrop then
-				pcall(S.HandleSliderFrame, S, obj)
-			end
-			return
-		elseif otype == "Button" then
-			if IsCloseButton(obj) then
-				if not obj.isSkinned and not obj.backdrop then
-					S:HandleCloseButton(obj)
-					obj.isSkinned = true
-				end
-				return
-			elseif IsSideIconTab(obj, rootFrame) then
-				SkinSideIconTab(obj)
-				if not obj._primeTabClickHooked then
-					obj._primeTabClickHooked = true
-					obj:HookScript("OnClick", function()
-						ScheduleGuildRefresh(rootFrame, rootFrame, 0)
-					end)
-				end
-				return
-			elseif IsBottomPanelTab(obj) then
-				if not obj.backdrop then
-					S:HandleTab(obj)
-				end
-				return
-			elseif IsColumnHeaderButton(obj) then
-				if not obj.isPrimeGuildSkinned then
-					obj:StripTextures()
-					obj:SetTemplate("Default", true)
-					obj:StyleButton()
-					local fs = obj.GetFontString and obj:GetFontString()
-					if fs then
-						SetFontSizeSafe(fs, 10)
-						fs:ClearAllPoints()
-						fs:Point("CENTER", obj, "CENTER", 0, 0)
-						fs:SetJustifyH("CENTER")
-					end
-					obj.isPrimeGuildSkinned = true
-				end
-				return
-			elseif IsUIPanelButton(obj) then
-				if not obj.isSkinned and not obj.backdrop then
-					S:HandleButton(obj, true)
-					obj.isSkinned = true
-				end
-				return
+local function SkinDialogCloseButtons(frame)
+	-- GuildTextEditFrame and GuildLogFrame share the same name for the top-right 32x32 X and bottom 90x22 Close button.
+	if not frame or not frame.GetNumChildren then return end
+	for i = 1, frame:GetNumChildren() do
+		local child = select(i, frame:GetChildren())
+		if child and child:IsObjectType("Button") and not child._primeBtnSkinned then
+			local w, h = child:GetWidth() or 0, child:GetHeight() or 0
+			local nt = child.GetNormalTexture and child:GetNormalTexture()
+			local tex = nt and nt:GetTexture()
+			if (type(tex) == "string" and find(lower(tex), "minimizebutton", 1, true)) or (w <= 36 and h <= 36 and not (child:GetText() and child:GetText() ~= "")) then
+				S:HandleCloseButton(child)
 			else
-				CropChildIcons(obj)
-				if find(lname, "button%d+$") or find(lname, "perk", 1, true) or find(lname, "reward", 1, true) then
-					StripChromeRegions(obj, false)
-				end
+				S:HandleButton(child)
 			end
-		elseif otype == "Frame" or otype == "ScrollFrame" then
-			if IsDropDownFrame(obj) then
-				if not obj.backdrop then
-					S:HandleDropDownBox(obj)
-				end
-				return
-			end
-
-			if find(lname, "inset", 1, true) or find(lname, "bg", 1, true) or find(lname, "container", 1, true) or otype == "ScrollFrame" then
-				StripChromeRegions(obj, false)
-				-- Avoid double nested borders when parent Inset already has a backdrop
-				local parent = obj:GetParent()
-				local parentHasBackdrop = parent and parent ~= rootFrame and (parent.backdrop ~= nil or parent.template ~= nil)
-				if not parentHasBackdrop and (find(lname, "inset", 1, true) or (otype == "ScrollFrame" and (obj:GetWidth() or 0) > 150 and (obj:GetHeight() or 0) > 120)) and not obj.backdrop and not obj.template then
-					obj:CreateBackdrop("Transparent")
-				end
-			elseif find(lname, "frame", 1, true) or find(lname, "panel", 1, true) then
-				if IsSideDetailPopup(obj) then
-					SkinGuildRoot(obj)
-					return
-				end
-				StripChromeRegions(obj, false)
-				HookPanelOnShow(obj, rootFrame)
-			else
-				StripChromeRegions(obj, false)
-			end
-
-			CropChildIcons(obj)
-		end
-	end
-
-	if obj.GetNumChildren then
-		for i = 1, obj:GetNumChildren() do
-			local child = select(i, obj:GetChildren())
-			if child then
-				SkinGuildTree(child, rootFrame, depth + 1, seen)
-			end
+			child._primeBtnSkinned = true
 		end
 	end
 end
 
-local function AdjustSidePopupLayout(frame)
-	if not frame or not frame:IsShown() then return end
-
-	-- 1. If popup is attached to the right edge of GuildFrame, shift it right by +38px so it never covers the 4 side tabs
-	local p1, rel, p2, x, y = frame:GetPoint(1)
-	if p1 and rel and p2 and find(tostring(p2), "RIGHT", 1, true) and find(tostring(p1), "LEFT", 1, true) then
-		local rName = lower((rel.GetName and rel:GetName()) or "")
-		if find(rName, "guild", 1, true) and (not x or x < 34) then
-			frame:ClearAllPoints()
-			frame:Point(p1, rel, p2, 38, y or 0)
-		end
+local function AnchorPopupClear(popup, yOffset)
+	if not popup then return end
+	local p1, rel, p2, x, y = popup:GetPoint(1)
+	if rel == GuildFrame and p1 == "TOPLEFT" and p2 == "TOPRIGHT" and (not x or x < POPUP_OFFSET_X) then
+		popup:ClearAllPoints()
+		popup:Point("TOPLEFT", GuildFrame, "TOPRIGHT", POPUP_OFFSET_X, yOffset or y or 0)
 	end
-
-	-- 2. Extend popup backdrop downward if WoW Prime adds extra content below the base frame (e.g. "Вклад в опыт гильдии")
-	local fBottom = frame.GetBottom and frame:GetBottom()
-	if not fBottom or not frame.backdrop then return end
-
-	local minBottom = fBottom
-	local function scanBottom(f, depth)
-		if not f or depth > 5 or IsElvUIBackdropFrame(f) then return end
-		if f.GetNumRegions then
-			for i = 1, f:GetNumRegions() do
-				local r = select(i, f:GetRegions())
-				if r and r:IsShown() and r:IsObjectType("FontString") then
-					local txt = r:GetText()
-					local rb = r.GetBottom and r:GetBottom()
-					if type(txt) == "string" and txt ~= "" and rb and rb < minBottom then
-						minBottom = rb
-					end
-				end
-			end
-		end
-		if f.GetNumChildren then
-			for i = 1, f:GetNumChildren() do
-				local c = select(i, f:GetChildren())
-				if c and c:IsShown() then
-					scanBottom(c, depth + 1)
-				end
-			end
-		end
-	end
-
-	scanBottom(frame, 0)
-
-	local extraDown = 0
-	if minBottom < fBottom then
-		extraDown = (fBottom - minBottom) + 12
-	end
-	frame.backdrop:ClearAllPoints()
-	frame.backdrop:Point("TOPLEFT", frame, "TOPLEFT", 0, 0)
-	frame.backdrop:Point("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, -extraDown)
 end
 
-IsSideDetailPopup = function(frame)
-	local name = lower((frame and frame.GetName and frame:GetName()) or "")
-	return find(name, "detail", 1, true)
-		or find(name, "member", 1, true)
-		or find(name, "edit", 1, true)
-		or find(name, "log", 1, true)
-		or find(name, "filter", 1, true)
-end
+-- Keep roster columns & row text aligned across all dropdown views at TARGET_W (420px)
+local ROSTER_W = 302 + EXTRA_W -- 384px
 
-SkinGuildRoot = function(frame)
-	if not frame or type(frame) ~= "table" or not frame.GetObjectType then return end
-	local name = frame:GetName() or ""
-	if SKIP_ROOTS[name] then return end
-	if frame:GetParent() == _G.FriendsFrame then return end
+local function LayoutRoster()
+	if not GuildRosterFrame then return end
 
-	local isSidePopup = IsSideDetailPopup(frame)
-
-	if not frame._primeGuildRootSkinned then
-		if frame.NineSlice then
-			frame.NineSlice:Hide()
-		end
-		for _, key in ipairs({
-			"Bg", "TitleBg", "TopTileStreaks", "PortraitFrame",
-			"TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
-			"TopBorder", "BottomBorder", "LeftBorder", "RightBorder",
-			"BtnCornerLeft", "BtnCornerRight", "ButtonBottomBorder",
-			"InsetBg", "InsetBorderTop", "InsetBorderBottom", "InsetBorderLeft", "InsetBorderRight",
-			"InsetBorderTopLeft", "InsetBorderTopRight", "InsetBorderBottomLeft", "InsetBorderBottomRight",
-			"TabardBackground", "TabardBorder",
-		}) do
-			local r = frame[key] or (name ~= "" and _G[name .. key])
-			if r and r.Hide then
-				if r.SetTexture then r:SetTexture(nil) end
-				r:Hide()
+	local visCols = {}
+	local sumW = 0
+	for i = 1, 5 do
+		local col = _G["GuildRosterColumnButton" .. i]
+		if col and col:IsShown() then
+			if col._primeScaledW and abs((col:GetWidth() or 0) - col._primeScaledW) > 1 then
+				col._primeOrigW = col:GetWidth()
+			elseif not col._primeOrigW then
+				col._primeOrigW = col:GetWidth()
 			end
+			local ow = col._primeOrigW or col:GetWidth() or 0
+			visCols[#visCols + 1] = { btn = col, origW = ow }
+			sumW = sumW + ow
 		end
-
-		StripChromeRegions(frame, false)
-		if isSidePopup then
-			-- Use a dedicated backdrop on side popups so we can cleanly extend it downward around Prime's XP contribution block
-			if frame.SetBackdrop then frame:SetBackdrop(nil) end
-			if not frame.backdrop then
-				frame:CreateBackdrop("Transparent")
-			end
-		else
-			frame:SetTemplate("Transparent")
-		end
-
-		local inset = frame.Inset or (name ~= "" and _G[name .. "Inset"])
-		if inset then
-			StripChromeRegions(inset, true)
-			if not inset.template and not inset.backdrop then
-				inset:CreateBackdrop("Transparent")
-			end
-		end
-
-		frame._primeGuildRootSkinned = true
-
-		frame:HookScript("OnShow", function(self)
-			local function refresh()
-				if not self:IsShown() then return end
-				if isSidePopup then
-					SkinGuildTree(self, self, 0, {})
-					AdjustSidePopupLayout(self)
-				else
-					CleanTopLeftEmblemChrome(self)
-					SkinGuildTree(self, self, 0, {})
-					FixBottomRosterOverlap(self)
-				end
-			end
-			E:Delay(0.03, refresh)
-			E:Delay(0.25, refresh)
-		end)
 	end
 
-	if isSidePopup then
-		SkinGuildTree(frame, frame, 0, {})
-		AdjustSidePopupLayout(frame)
+	if #visCols == 0 or sumW <= 0 then return end
+
+	local availW = ROSTER_W
+	local newW = {}
+	local isStandard4 = (#visCols == 4 and visCols[1].origW <= 66 and visCols[2].origW <= 50)
+
+	if isStandard4 then
+		-- Уровень | Класс | Ник | Игровая зона (или Заметка/Звание)
+		newW[1] = 62
+		newW[2] = 50
+		newW[3] = 114
+		newW[4] = availW - (62 + 50 + 114)
 	else
-		CleanTopLeftEmblemChrome(frame)
-		SkinGuildTree(frame, frame, 0, {})
-		FixBottomRosterOverlap(frame)
-	end
-end
-
-local function DiscoverAndSkinGuildFrames()
-	if E.private.skins.blizzard.enable ~= true or E.private.skins.blizzard.friends ~= true then return end
-
-	for _, fname in ipairs({
-		"GuildFrame",
-		"PrimeGuildFrame",
-		"GuildMemberDetailFrame",
-		"GuildTextEditFrame",
-		"GuildLogFrame",
-		"GuildInfoEditFrame",
-		"GuildControlUI",
-		"GuildInviteFrame",
-		"GuildNewsFiltersFrame",
-		"GuildRankFrame",
-	}) do
-		local f = _G[fname]
-		if f and type(f) == "table" and f.GetObjectType and f:GetObjectType() == "Frame" then
-			SkinGuildRoot(f)
+		local extra = availW - sumW
+		local weightSum = 0
+		for _, info in ipairs(visCols) do
+			if info.origW >= 60 then
+				weightSum = weightSum + info.origW
+			end
+		end
+		local used = 0
+		for k, info in ipairs(visCols) do
+			local w
+			if k == #visCols then
+				w = availW - used
+			elseif weightSum > 0 and info.origW >= 60 then
+				w = floor(info.origW + extra * (info.origW / weightSum) + 0.5)
+			else
+				w = info.origW
+			end
+			newW[k] = w
+			used = used + w
 		end
 	end
 
-	for i = 1, UIParent:GetNumChildren() do
-		local c = select(i, UIParent:GetChildren())
-		if c and c:IsShown() and c:IsObjectType("Frame") then
-			local cn = c:GetName() or ""
-			if cn ~= "" and not SKIP_ROOTS[cn] and find(lower(cn), "guild", 1, true) then
-				SkinGuildRoot(c)
+	local colPos = {}
+	local curX = 0
+	for k, info in ipairs(visCols) do
+		local col = info.btn
+		local w = newW[k]
+		col._primeScaledW = w
+		col:Width(w)
+		col:ClearAllPoints()
+		if k == 1 then
+			col:Point("TOPLEFT", GuildRosterFrame, "TOPLEFT", 7, -68)
+		else
+			col:Point("LEFT", visCols[k - 1].btn, "RIGHT", -2, 0)
+		end
+		colPos[k] = { x = curX, w = w }
+		curX = curX + w - 2
+	end
+
+	for i = 1, 16 do
+		local btn = _G["GuildRosterContainerButton" .. i]
+		if btn then
+			btn:Width(ROSTER_W - 3)
+			local hb = _G["GuildRosterContainerButton" .. i .. "HeaderButton"]
+			if hb then hb:Width(ROSTER_W - 3) end
+
+			if isStandard4 then
+				local s1 = _G["GuildRosterContainerButton" .. i .. "String1"]
+				local icon = _G["GuildRosterContainerButton" .. i .. "Icon"]
+				local s2 = _G["GuildRosterContainerButton" .. i .. "String2"]
+				local s3 = _G["GuildRosterContainerButton" .. i .. "String3"]
+				if s1 and s1:IsShown() then
+					s1:ClearAllPoints()
+					s1:Point("LEFT", btn, "LEFT", colPos[1].x + 6, 0)
+					s1:Width(colPos[1].w - 10)
+				end
+				if icon and icon:IsShown() then
+					icon:ClearAllPoints()
+					icon:Point("LEFT", btn, "LEFT", colPos[2].x + floor((colPos[2].w - 16) / 2), 0)
+				end
+				if s2 and s2:IsShown() then
+					s2:ClearAllPoints()
+					s2:Point("LEFT", btn, "LEFT", colPos[3].x + 6, 0)
+					s2:Width(colPos[3].w - 10)
+				end
+				if s3 and s3:IsShown() then
+					s3:ClearAllPoints()
+					s3:Point("LEFT", btn, "LEFT", colPos[4].x + 6, 0)
+					s3:Width(colPos[4].w - 10)
+				end
+			else
+				local lastCol = colPos[#colPos]
+				local s3 = _G["GuildRosterContainerButton" .. i .. "String3"]
+				local s4 = _G["GuildRosterContainerButton" .. i .. "String4"]
+				if s4 and s4:IsShown() then
+					s4:Width(max(lastCol.w - 8, 80))
+				elseif s3 and s3:IsShown() then
+					s3:Width(max(lastCol.w - 8, 90))
+				end
 			end
 		end
 	end
@@ -1080,36 +197,492 @@ end
 
 local function LoadSkin()
 	if E.private.skins.blizzard.enable ~= true or E.private.skins.blizzard.friends ~= true then return end
+	if _G.GuildFrameButton1 or not _G.GuildFrame or not _G.GuildRosterFrame then return end
 
-	-- Skip if legacy 3.3.5a Blizzard GuildFrame inside FriendsFrame is active
-	if _G.GuildFrameButton1 then return end
-
-	DiscoverAndSkinGuildFrames()
-
-	if _G.GuildMicroButton and not _G.GuildMicroButton._primeGuildSkinHooked then
-		_G.GuildMicroButton._primeGuildSkinHooked = true
-		_G.GuildMicroButton:HookScript("OnClick", function()
-			E:Delay(0.05, DiscoverAndSkinGuildFrames)
-		end)
+	-- 1. Main GuildFrame (Sirus HandlePortraitFrame look, preserving guild emblem & widened to 420px)
+	local emblem = _G.GuildFrameTabardEmblem
+	local emblemTex, emblemR, emblemG, emblemB, emblemA
+	local tc1, tc2, tc3, tc4, tc5, tc6, tc7, tc8
+	if emblem then
+		emblemTex = emblem:GetTexture()
+		emblemR, emblemG, emblemB, emblemA = emblem:GetVertexColor()
+		tc1, tc2, tc3, tc4, tc5, tc6, tc7, tc8 = emblem:GetTexCoord()
 	end
 
-	if type(_G.ToggleGuildFrame) == "function" then
-		hooksecurefunc("ToggleGuildFrame", function()
-			E:Delay(0.05, DiscoverAndSkinGuildFrames)
-		end)
+	S:HandlePortraitFrame(GuildFrame)
+	if GuildFrameCloseButton and not GuildFrameCloseButton.isSkinned then
+		S:HandleCloseButton(GuildFrameCloseButton)
 	end
 
-	hooksecurefunc("ShowUIPanel", function(frame)
-		if frame and frame.GetName then
-			local fn = frame:GetName()
-			if fn and not SKIP_ROOTS[fn] and find(lower(fn), "guild", 1, true) then
-				E:Delay(0.03, function()
-					SkinGuildRoot(frame)
-				end)
+	GuildFrame:Width(TARGET_W)
+	if GuildFrame.SetAttribute then
+		GuildFrame:SetAttribute("UIPanelLayout-width", TARGET_W + 40)
+	end
+
+	-- Restore Guild Emblem cleanly in top-left (Sirus keeps emblem + faction + outline level text)
+	if emblem then
+		if emblemTex then
+			emblem:SetTexture(emblemTex)
+			if tc1 then emblem:SetTexCoord(tc1, tc2, tc3, tc4, tc5, tc6, tc7, tc8) end
+			if emblemR then emblem:SetVertexColor(emblemR, emblemG, emblemB, emblemA or 1) end
+		end
+		emblem:Size(48, 48)
+		emblem:ClearAllPoints()
+		emblem:Point("TOPLEFT", GuildFrame, "TOPLEFT", 6, -4)
+		emblem:Show()
+	end
+
+	if GuildFactionFrame then
+		GuildFactionFrame:ClearAllPoints()
+		if emblem then
+			GuildFactionFrame:Point("LEFT", emblem, "RIGHT", -2, 2)
+		else
+			GuildFactionFrame:Point("TOPLEFT", GuildFrame, "TOPLEFT", 44, -6)
+		end
+		GuildFactionFrame:Size(40, 40)
+		if GuildFactionFrameIcon then
+			GuildFactionFrameIcon:ClearAllPoints()
+			GuildFactionFrameIcon:SetAllPoints(GuildFactionFrame)
+		end
+	end
+
+	local function StyleGuildLevel()
+		if not GuildLevelFrame then return end
+		GuildLevelFrame:StripTextures()
+		GuildLevelFrame:ClearAllPoints()
+		GuildLevelFrame:Point("TOP", GuildFrame, "TOPLEFT", 30, -46)
+		GuildLevelFrame:Size(35, 20)
+		if GuildLevelFrameText then
+			GuildLevelFrameText:SetFont(E.media.normFont, 12, "OUTLINE")
+		end
+	end
+	StyleGuildLevel()
+	GuildFrame:HookScript("OnShow", StyleGuildLevel)
+
+	-- GuildXPBar (exact Sirus style)
+	if GuildXPBar then
+		GuildXPBar:StripTextures()
+		if GuildXPBarProgress then
+			GuildXPBarProgress:SetTexture(E.media.normTex)
+			E:RegisterStatusBar(GuildXPBarProgress)
+		end
+		if GuildXPBarCap then
+			GuildXPBarCap:SetTexture(E.media.normTex)
+			E:RegisterStatusBar(GuildXPBarCap)
+		end
+		if GuildXPBarArt then
+			GuildXPBarArt:StripTextures()
+		end
+		GuildXPBar:CreateBackdrop()
+		if GuildXPBarBG then
+			GuildXPBar.backdrop:SetOutside(GuildXPBarBG)
+		end
+	end
+
+	-- 2. Right-side Tabs (exact Sirus style)
+	for i = 1, 5 do
+		local tab = _G["GuildFrameRightTab" .. i]
+		if tab then
+			if i == 1 then
+				tab:ClearAllPoints()
+				tab:Point("TOPLEFT", GuildFrame, "TOPRIGHT", -E.Border, -36)
+			end
+			local bg = tab:GetRegions()
+			if bg then bg:Hide() end
+			tab:StyleButton()
+			tab:SetTemplate("Default", true)
+
+			local icon = tab.Icon or select(2, tab:GetRegions())
+			if icon and icon.SetTexCoord then
+				icon:SetInside()
+				icon:SetTexCoord(unpack(E.TexCoords))
 			end
 		end
-	end)
+	end
+
+	-- 3. GuildRosterFrame (Sirus style + widened)
+	if GuildRosterViewDropdown then
+		S:HandleDropDownBox(GuildRosterViewDropdown)
+	end
+
+	for i = 1, 5 do
+		local col = _G["GuildRosterColumnButton" .. i]
+		if col then
+			col:StripTextures()
+			col:StyleButton()
+		end
+	end
+
+	if GuildRosterContainer then
+		GuildRosterContainer:Width(ROSTER_W)
+	end
+	if GuildRosterContainerScrollChild then
+		GuildRosterContainerScrollChild:Width(ROSTER_W)
+	end
+	if GuildRosterContainerScrollBar then
+		SkinScrollBar(GuildRosterContainerScrollBar)
+	end
+
+	for i = 1, 16 do
+		local btn = _G["GuildRosterContainerButton" .. i]
+		if btn then
+			btn:Width(ROSTER_W - 3)
+			local catIcon = btn.CategoryIcon or _G["GuildRosterContainerButton" .. i .. "CategoryIcon"]
+			if catIcon and catIcon.SetTexCoord then
+				catIcon:SetTexCoord(unpack(E.TexCoords))
+			end
+			local hb = _G["GuildRosterContainerButton" .. i .. "HeaderButton"]
+			if hb then hb:Width(ROSTER_W - 3) end
+		end
+	end
+
+	if GuildRosterShowOfflineButton then
+		S:HandleCheckBox(GuildRosterShowOfflineButton)
+	end
+
+	LayoutRoster()
+	if type(_G.GuildRoster_SetView) == "function" then
+		hooksecurefunc("GuildRoster_SetView", function()
+			for i = 1, 5 do
+				local col = _G["GuildRosterColumnButton" .. i]
+				if col then
+					col._primeOrigW = nil
+					col._primeScaledW = nil
+				end
+			end
+			LayoutRoster()
+		end)
+	end
+	if type(_G.GuildRoster_Update) == "function" then
+		hooksecurefunc("GuildRoster_Update", LayoutRoster)
+	end
+
+	-- 4. GuildPerksFrame (Sirus style + widened)
+	if GuildAllPerksFrame then
+		GuildAllPerksFrame:StripTextures()
+	end
+	if GuildPerksFrameVisitText then
+		GuildPerksFrameVisitText:Width(232 + EXTRA_W)
+	end
+	if GuildPerksContainer then
+		GuildPerksContainer:Width(297 + EXTRA_W)
+	end
+	if GuildPerksContainerScrollChild then
+		GuildPerksContainerScrollChild:Width(297 + EXTRA_W)
+	end
+	if GuildPerksContainerScrollBar then
+		SkinScrollBar(GuildPerksContainerScrollBar)
+	end
+
+	local perkButtons = (GuildPerksContainer and GuildPerksContainer.buttons) or {}
+	local perkCount = max(#perkButtons, 9)
+	for i = 1, perkCount do
+		local button = perkButtons[i] or _G["GuildPerksContainerButton" .. i]
+		if button then
+			button:Width(284 + EXTRA_W)
+			local icon = button.icon or _G["GuildPerksContainerButton" .. i .. "IconTexture"]
+			StripKeep(button, icon and { [icon] = true } or nil)
+			if icon then
+				local iconBG = CreateFrame("Frame", nil, button)
+				iconBG:SetTemplate("Default")
+				iconBG:SetOutside(icon)
+				iconBG:SetFrameLevel(button:GetFrameLevel())
+				icon:SetTexCoord(unpack(E.TexCoords))
+				icon:SetParent(iconBG)
+			end
+		end
+	end
+
+	-- 5. GuildInfoFrame (Sirus style + widened + WoW Prime BuildingProgressBar)
+	if GuildInfoFrame then
+		GuildInfoFrame:StripTextures()
+	end
+	for _, hdr in ipairs({ GuildInfoFrameHeader1, GuildInfoFrameHeader2, GuildInfoFrameHeader3 }) do
+		if hdr then
+			hdr:Width(319 + EXTRA_W)
+		end
+	end
+	if GuildBuildingProgressBar then
+		HideRegion(GuildBuildingProgressBarBorder)
+		HideRegion(GuildBuildingProgressBarBorderHiglight)
+		HideRegion(GuildBuildingProgressBarBackground)
+		if GuildBuildingProgressBarBar then
+			GuildBuildingProgressBarBar:SetTexture(E.media.normTex)
+		end
+		GuildBuildingProgressBar:SetStatusBarTexture(E.media.normTex)
+		GuildBuildingProgressBar:CreateBackdrop("Default")
+	end
+
+	local infoW = 284 + EXTRA_W
+	if GuildInfoFrameMOTDScrollFrame then
+		GuildInfoFrameMOTDScrollFrame:Width(infoW)
+	end
+	if GuildInfoMOTD then
+		GuildInfoMOTD:Width(infoW)
+	end
+	if GuildInfoFrameMOTDScrollFrameScrollBar then
+		SkinScrollBar(GuildInfoFrameMOTDScrollFrameScrollBar)
+	end
+
+	if GuildInfoDetailsFrame then
+		GuildInfoDetailsFrame:Width(infoW)
+		local sc = GuildInfoDetailsFrame.GetScrollChild and GuildInfoDetailsFrame:GetScrollChild()
+		if sc then sc:Width(infoW) end
+	end
+	if GuildInfoDetails then
+		GuildInfoDetails:Width(infoW)
+	end
+	if GuildInfoDetailsFrameScrollBar then
+		SkinScrollBar(GuildInfoDetailsFrameScrollBar)
+	end
+
+	local function SkinInfoEditButton(btn, header)
+		if not btn then return end
+		S:HandleButton(btn)
+		btn:Height(18)
+		local fs = btn.GetFontString and btn:GetFontString()
+		if not fs then
+			for i = 1, btn:GetNumRegions() do
+				local r = select(i, btn:GetRegions())
+				if r and r:IsObjectType("FontString") then
+					fs = r
+					break
+				end
+			end
+		end
+		if fs then
+			local tw = (fs.GetStringWidth and fs:GetStringWidth()) or 191
+			btn:Width(max(floor(tw + 16), 204))
+			fs:ClearAllPoints()
+			fs:Point("CENTER", btn, "CENTER", 0, 0)
+		else
+			btn:Width(204)
+		end
+		if header then
+			btn:ClearAllPoints()
+			btn:Point("RIGHT", header, "RIGHT", -6, 0)
+		end
+	end
+
+	SkinInfoEditButton(GuildInfoEditMOTDButton, GuildInfoFrameHeader2)
+	SkinInfoEditButton(GuildInfoEditDetailsButton, GuildInfoFrameHeader3)
+
+	HideRegion(GuildAddMemberButton_RightSeparator)
+	HideRegion(GuildControlButton_LeftSeparator)
+	if GuildAddMemberButton then S:HandleButton(GuildAddMemberButton, true) end
+	if GuildControlButton then S:HandleButton(GuildControlButton, true) end
+	if GuildViewLogButton then S:HandleButton(GuildViewLogButton, true) end
+	if GuildRenameButton then
+		S:HandleButton(GuildRenameButton, true)
+		GuildRenameButton:Width(328 + EXTRA_W)
+	end
+
+	-- 5.5. GuildPurchaseFrame (Tab 4 — WoW Prime: Покупка опыта гильдии)
+	local function SkinPurchaseTree(frame, depth)
+		if not frame or depth > 4 then return end
+		for i = 1, frame:GetNumChildren() do
+			local c = select(i, frame:GetChildren())
+			if c and c ~= frame.backdrop and not c._primePurchaseSkinned then
+				local ot = c:GetObjectType()
+				if ot == "Button" then
+					c._primePurchaseSkinned = true
+					S:HandleButton(c, true)
+				elseif ot == "EditBox" then
+					c._primePurchaseSkinned = true
+					if c.SetBackdrop then c:SetBackdrop(nil) end
+					S:HandleEditBox(c)
+					if c.backdrop then
+						c.backdrop:ClearAllPoints()
+						c.backdrop:SetAllPoints(c)
+					end
+				elseif ot == "CheckButton" then
+					c._primePurchaseSkinned = true
+					S:HandleCheckBox(c)
+				elseif ot == "Slider" then
+					c._primePurchaseSkinned = true
+					SkinScrollBar(c)
+				end
+				SkinPurchaseTree(c, depth + 1)
+			end
+		end
+	end
+
+	if GuildPurchaseFrame then
+		SkinPurchaseTree(GuildPurchaseFrame, 0)
+		GuildPurchaseFrame:HookScript("OnShow", function(self)
+			SkinPurchaseTree(self, 0)
+			E:Delay(0.05, function()
+				SkinPurchaseTree(self, 0)
+			end)
+		end)
+	end
+
+	-- 6. GuildMemberDetailFrame + WoW Prime GuildXpMemberPanel
+	local function SkinXpMemberPanel()
+		local xpPanel = _G.GuildXpMemberPanel
+		if not xpPanel then return end
+		if not xpPanel._primeXpSkinned then
+			xpPanel._primeXpSkinned = true
+			if xpPanel.SetBackdrop then xpPanel:SetBackdrop(nil) end
+			xpPanel:StripTextures()
+			xpPanel:SetTemplate("Transparent")
+		end
+		xpPanel:Width(GuildMemberDetailFrame:GetWidth())
+		xpPanel:ClearAllPoints()
+		xpPanel:Point("TOPLEFT", GuildMemberDetailFrame, "BOTTOMLEFT", 0, -2)
+	end
+
+	if GuildMemberDetailFrame then
+		GuildMemberDetailFrame:StripTextures()
+		GuildMemberDetailFrame:SetTemplate("Transparent")
+		GuildMemberDetailFrame:Width(224)
+		AnchorPopupClear(GuildMemberDetailFrame, -28)
+		GuildMemberDetailFrame:HookScript("OnShow", function(self)
+			AnchorPopupClear(self, -28)
+			SkinXpMemberPanel()
+			E:Delay(0.02, SkinXpMemberPanel)
+		end)
+
+		if GuildMemberDetailCloseButton then S:HandleCloseButton(GuildMemberDetailCloseButton) end
+		if GuildMemberRemoveButton then
+			S:HandleButton(GuildMemberRemoveButton)
+			GuildMemberRemoveButton:Width(99)
+		end
+		if GuildMemberGroupInviteButton then
+			S:HandleButton(GuildMemberGroupInviteButton)
+			GuildMemberGroupInviteButton:Width(99)
+		end
+		if GuildMemberRankDropdown then
+			GuildMemberRankDropdown:Point("LEFT", GuildMemberDetailRankLabel, "RIGHT", -18, -3)
+			S:HandleDropDownBox(GuildMemberRankDropdown)
+		end
+		if GuildMemberNoteBackground then
+			GuildMemberNoteBackground:StripTextures()
+			GuildMemberNoteBackground:SetTemplate("Transparent")
+			GuildMemberNoteBackground:Width(193)
+		end
+		if GuildMemberOfficerNoteBackground then
+			GuildMemberOfficerNoteBackground:StripTextures()
+			GuildMemberOfficerNoteBackground:SetTemplate("Transparent")
+			GuildMemberOfficerNoteBackground:Width(193)
+		end
+
+		SkinXpMemberPanel()
+		if type(_G.GuildMemberDetailSetInfo) == "function" then
+			hooksecurefunc("GuildMemberDetailSetInfo", SkinXpMemberPanel)
+		end
+	end
+
+	-- 7. GuildTextEditFrame
+	if GuildTextEditFrame then
+		GuildTextEditFrame:StripTextures()
+		GuildTextEditFrame:SetTemplate("Transparent")
+		AnchorPopupClear(GuildTextEditFrame, 0)
+		GuildTextEditFrame:HookScript("OnShow", function(self)
+			AnchorPopupClear(self, 0)
+		end)
+		if GuildTextEditContainer then
+			GuildTextEditContainer:StripTextures()
+			if GuildTextEditContainer.SetBackdrop then GuildTextEditContainer:SetBackdrop(nil) end
+			GuildTextEditContainer:SetTemplate("Transparent")
+		end
+		if GuildTextEditScrollFrameScrollBar then
+			SkinScrollBar(GuildTextEditScrollFrameScrollBar)
+		end
+		SkinDialogCloseButtons(GuildTextEditFrame)
+	end
+
+	-- 8. GuildLogFrame
+	if GuildLogFrame then
+		GuildLogFrame:StripTextures()
+		GuildLogFrame:SetTemplate("Transparent")
+		if GuildLogContainer then
+			GuildLogContainer:StripTextures()
+			if GuildLogContainer.SetBackdrop then GuildLogContainer:SetBackdrop(nil) end
+			GuildLogContainer:SetTemplate("Transparent")
+		end
+		if GuildLogScrollFrameScrollBar then
+			SkinScrollBar(GuildLogScrollFrameScrollBar)
+		end
+		SkinDialogCloseButtons(GuildLogFrame)
+	end
+
+	-- 9. GuildControlPopupFrame (Sirus style + slightly wider for Russian labels)
+	if GuildControlPopupFrame then
+		GuildControlPopupFrame:StripTextures()
+		GuildControlPopupFrame:SetTemplate("Transparent")
+		GuildControlPopupFrame:Width(340)
+		if GuildControlPopupFrameCheckboxes then
+			GuildControlPopupFrameCheckboxes:StripTextures()
+		end
+		if GuildControlPopupFrameDropDown then
+			S:HandleDropDownBox(GuildControlPopupFrameDropDown, 200)
+			GuildControlPopupFrameDropDown:Height(30)
+		end
+		if GuildControlPopupFrameEditBox then
+			S:HandleEditBox(GuildControlPopupFrameEditBox)
+			GuildControlPopupFrameEditBox:Width(120)
+			GuildControlPopupFrameEditBox:Height(22)
+		end
+		if GuildControlPopupAcceptButton then S:HandleButton(GuildControlPopupAcceptButton) end
+		if GuildControlPopupFrameCancelButton then S:HandleButton(GuildControlPopupFrameCancelButton) end
+		if GuildControlPopupFrameAddRankButton then S:HandleButton(GuildControlPopupFrameAddRankButton) end
+		if GuildControlPopupFrameRemoveRankButton then S:HandleButton(GuildControlPopupFrameRemoveRankButton) end
+
+		for i = 1, 17 do
+			local cb = _G["GuildControlPopupFrameCheckbox" .. i]
+			if cb then S:HandleCheckBox(cb) end
+		end
+		if GuildControlWithdrawGoldEditBox then
+			S:HandleEditBox(GuildControlWithdrawGoldEditBox)
+			GuildControlWithdrawGoldEditBox:Width(70)
+			GuildControlWithdrawGoldEditBox:Height(20)
+		end
+
+		if GuildControlPopupFrameTabPermissions then
+			GuildControlPopupFrameTabPermissions:StripTextures()
+			GuildControlPopupFrameTabPermissions:SetTemplate("Transparent")
+			GuildControlPopupFrameTabPermissions:Width(306)
+		end
+		for i = 1, 6 do
+			local tab = _G["GuildBankTabPermissionsTab" .. i]
+			if tab then
+				tab:StripTextures()
+				S:HandleTab(tab)
+				tab:Size(30, 24)
+			end
+		end
+		if GuildControlTabPermissionsViewTab then S:HandleCheckBox(GuildControlTabPermissionsViewTab) end
+		if GuildControlTabPermissionsDepositItems then S:HandleCheckBox(GuildControlTabPermissionsDepositItems) end
+		if GuildControlTabPermissionsUpdateText then S:HandleCheckBox(GuildControlTabPermissionsUpdateText) end
+		if GuildControlWithdrawItemsEditBox then
+			GuildControlWithdrawItemsEditBox:StripTextures()
+			S:HandleEditBox(GuildControlWithdrawItemsEditBox)
+			GuildControlWithdrawItemsEditBox:Width(70)
+			GuildControlWithdrawItemsEditBox:Height(20)
+		end
+	end
+
+	-- 10. GuildInviteFrame
+	if GuildInviteFrame then
+		StripKeep(GuildInviteFrame, {
+			[GuildInviteFrameTabardEmblem or false] = true,
+			[GuildInviteFrameTabardBackground or false] = true,
+		})
+		GuildInviteFrame:SetTemplate("Transparent")
+		if GuildInviteFrameJoinButton then S:HandleButton(GuildInviteFrameJoinButton) end
+		if GuildInviteFrameDeclineButton then S:HandleButton(GuildInviteFrameDeclineButton) end
+	end
+
+	if type(_G.GuildFramePopup_Show) == "function" then
+		hooksecurefunc("GuildFramePopup_Show", function(frame)
+			if frame == GuildMemberDetailFrame then
+				AnchorPopupClear(frame, -28)
+			elseif frame == GuildTextEditFrame then
+				AnchorPopupClear(frame, 0)
+			end
+		end)
+	end
 end
 
 S:AddCallback("PrimeGuild", LoadSkin)
-S:AddCallbackForAddon("Blizzard_GuildUI", "PrimeGuildUI", DiscoverAndSkinGuildFrames)

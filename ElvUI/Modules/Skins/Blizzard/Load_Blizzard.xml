@@ -39,6 +39,10 @@
 	<Script file="Raid.lua"/>
 	<Script file="Socket.lua"/>
 	<Script file="Spellbook.lua"/>
+	<Script file="PrimeProfessions.lua"/>
+	<Script file="PrimeCompanions.lua"/>
+	<Script file="PrimeRetinue.lua"/>
+	<Script file="PrimeCollections.lua"/>
 	<Script file="Stable.lua"/>
 	<Script file="Tabard.lua"/>
 	<Script file="Talent.lua"/>
