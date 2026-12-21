@@ -137,12 +137,31 @@ do
 
 	PlayerTalentFrameTab1:Point("BOTTOMLEFT", 11, 46)
 
-	-- Широкое окно талантов (3 ветки рядом, порт нового стиля WoW Prime в дизайне ElvUI)
+	-- Широкое тройное окно талантов (3 ветки рядом, компактный современный стиль в дизайне ElvUI)
 	do
-		local W, HGT, COL, CH = 946, 608, 302, 496
+		local W, HGT, COL, CH, COL_GAP = 640, 566, 200, 468, 8
 		local ru = GetLocale() == "ruRU"
 		local function tr(a, b) return ru and a or b end
 		local blankTex = (E and E.media and E.media.blankTex) or "Interface\\Buttons\\WHITE8x8"
+		local roleTex = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
+		local ROLE_COORDS = {
+			TANK   = { 0, 19/64, 22/64, 41/64 },
+			HEALER = { 20/64, 39/64, 1/64, 20/64 },
+			DAMAGER = { 20/64, 39/64, 22/64, 41/64 },
+		}
+		-- Роли веток талантов для всех 10 классов WotLK 3.3.5a
+		local CLASS_TREE_ROLES = {
+			DEATHKNIGHT = { {"DAMAGER","TANK"}, {"DAMAGER","TANK"}, {"DAMAGER"} },
+			DRUID       = { {"DAMAGER"}, {"DAMAGER","TANK"}, {"HEALER"} },
+			HUNTER      = { {"DAMAGER"}, {"DAMAGER"}, {"DAMAGER"} },
+			MAGE        = { {"DAMAGER"}, {"DAMAGER"}, {"DAMAGER"} },
+			PALADIN     = { {"HEALER"}, {"TANK"}, {"DAMAGER"} },
+			PRIEST      = { {"HEALER"}, {"HEALER"}, {"DAMAGER"} },
+			ROGUE       = { {"DAMAGER"}, {"DAMAGER"}, {"DAMAGER"} },
+			SHAMAN      = { {"DAMAGER"}, {"DAMAGER"}, {"HEALER"} },
+			WARLOCK     = { {"DAMAGER"}, {"DAMAGER"}, {"DAMAGER"} },
+			WARRIOR     = { {"DAMAGER"}, {"DAMAGER"}, {"TANK"} },
+		}
 
 		local book = nil
 		local useSingleTree = false
@@ -180,9 +199,14 @@ do
 			end
 		end
 
-		local function setNativeBackdropHidden(hidden)
-			if PlayerTalentFrame and PlayerTalentFrame.backdrop then
+		local function setNativeHidden(hidden)
+			if not PlayerTalentFrame then return end
+			if PlayerTalentFrame.backdrop then
 				PlayerTalentFrame.backdrop:SetAlpha(hidden and 0 or 1)
+			end
+			if _G.UIPanelWindows and _G.UIPanelWindows.PlayerTalentFrame then
+				_G.UIPanelWindows.PlayerTalentFrame.width = hidden and (W + 44) or 384
+				_G.UIPanelWindows.PlayerTalentFrame.pushable = hidden and 0 or 6
 			end
 		end
 
@@ -208,37 +232,34 @@ do
 				end
 			end
 			if book.shade then book.shade:Hide() end
-			if book.back then book.back:Hide() end
-			if book.single then book.single:Show() end
-			if book.note then book.note:Show() end
 		end
 
 		local function showSingleTree()
 			restoreGlyphs()
 			if book then book:Hide() end
-			setNativeBackdropHidden(false)
-			if book and book.expand then
-				if PlayerTalentFrame:IsShown() and not PlayerTalentFrame.pet and not PlayerTalentFrame.inspect and selectedTab() ~= 4 then
-					book.expand:Show()
-				else
-					book.expand:Hide()
-				end
-			end
+			setNativeHidden(false)
 		end
 
-		local function syncControl(btn)
+		local function syncControl(btn, alwaysShow)
 			local src = getSource(btn)
-			if not src or not src:IsShown() then
+			if not src or (not alwaysShow and not src:IsShown()) then
 				btn:Hide()
 				return
 			end
-			btn:SetText(src:GetText() or "")
+			local txt = src:GetText()
+			if txt and txt ~= "" then
+				btn:SetText(txt)
+				local fs = btn:GetFontString()
+				if fs and btn == book.activate then
+					btn:SetWidth(math.max(196, math.floor((fs:GetStringWidth() or 170) + 24 + 0.5)))
+				end
+			end
 			if isBtnEnabled(src) then
 				btn:Enable()
 				btn:SetAlpha(1)
 			else
 				btn:Disable()
-				btn:SetAlpha(0.5)
+				btn:SetAlpha(0.45)
 			end
 			btn:Show()
 		end
@@ -250,13 +271,70 @@ do
 			S:HandleButton(b)
 			local fs = b:GetFontString()
 			if fs and fs.FontTemplate then
-				fs:FontTemplate(nil, 12)
+				fs:FontTemplate(nil, 12, "OUTLINE")
 			end
 			if sourceSuffix then
 				b.sourceName = "PlayerTalentFrame"..sourceSuffix
 				b:SetScript("OnClick", relayClick)
 			end
 			return b
+		end
+
+		local function makeBottomTab(parent, width, text)
+			local b = CreateFrame("Button", nil, parent)
+			b:SetSize(width, 26)
+			b:SetTemplate("Default", true)
+			b.text = b:CreateFontString(nil, "OVERLAY")
+			b.text:FontTemplate(nil, 12, "OUTLINE")
+			b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+			b.text:SetText(text)
+			b:SetScript("OnEnter", function(self)
+				self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
+			end)
+			b:SetScript("OnLeave", function(self)
+				if self._active then
+					self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
+				else
+					self:SetBackdropBorderColor(unpack(E.media.bordercolor))
+				end
+			end)
+			return b
+		end
+
+		local function setBottomTabActive(tabBtn, active)
+			if not tabBtn then return end
+			tabBtn._active = active
+			if active then
+				tabBtn:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
+				tabBtn.text:SetTextColor(1, 1, 1)
+			else
+				tabBtn:SetBackdropBorderColor(unpack(E.media.bordercolor))
+				tabBtn.text:SetTextColor(1, 0.82, 0)
+			end
+		end
+
+		local function buildTalentExportString(group)
+			local parts = {}
+			local summary = {}
+			local preview = GetCVarBool("previewTalents")
+			for t = 1, 3 do
+				local name, _, spent, _, previewSpent = GetTalentTabInfo(t, false, false, group)
+				local total = (spent or 0) + (preview and (previewSpent or 0) or 0)
+				summary[t] = tostring(total)
+				local digits = {}
+				local count = GetNumTalents(t, false, false) or 0
+				for i = 1, count do
+					local _, _, _, _, rank, _, _, _, staged = GetTalentInfo(t, i, false, false, group)
+					local r = (preview and staged) or rank or 0
+					digits[i] = tostring(r)
+				end
+				parts[t] = table.concat(digits):gsub("0+$", "")
+			end
+			local _, classFile = UnitClass("player")
+			return string.format("%s (%s) — %s-%s-%s",
+				UnitClass("player") or (classFile or ""),
+				table.concat(summary, "/"),
+				parts[1] or "", parts[2] or "", parts[3] or "")
 		end
 
 		local function tipNode(btn)
@@ -294,6 +372,7 @@ do
 			colFrame.nodes[index] = b
 			b.tree = colFrame.tree
 			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+			b:SetFrameLevel(colFrame:GetFrameLevel() + 4)
 
 			b.rim = b:CreateTexture(nil, "BACKGROUND")
 			b.rim:SetAllPoints(b)
@@ -317,14 +396,17 @@ do
 			hl:SetTexture(1, 1, 1, 0.25)
 
 			b.badge = CreateFrame("Frame", nil, b)
-			b.badge:SetSize(26, 14)
-			b.badge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -4)
-			b.badge:SetTemplate("Default")
-			b.badge:SetBackdropColor(0.05, 0.05, 0.05, 0.95)
+			b.badge:SetSize(14, 13)
+			b.badge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
 			b.badge:SetFrameLevel(b:GetFrameLevel() + 3)
 
+			local badgeBg = b.badge:CreateTexture(nil, "BACKGROUND")
+			badgeBg:SetAllPoints(b.badge)
+			badgeBg:SetTexture(blankTex)
+			badgeBg:SetVertexColor(0.02, 0.02, 0.02, 0.88)
+
 			b.rank = b.badge:CreateFontString(nil, "OVERLAY")
-			b.rank:FontTemplate(nil, 10, "OUTLINE")
+			b.rank:FontTemplate(nil, 11, "OUTLINE")
 			b.rank:SetPoint("CENTER", b.badge, "CENTER", 0, 0)
 
 			b:SetScript("OnClick", onNodeClick)
@@ -337,20 +419,34 @@ do
 		local function addLineSegment(colFrame, x1, y1, x2, y2, active)
 			if x1 == x2 and y1 == y2 then return end
 			colFrame.usedLines = colFrame.usedLines + 1
-			local t = colFrame.lines[colFrame.usedLines]
+			local idx = colFrame.usedLines
+			local bg = colFrame.lineBgs[idx]
+			if not bg then
+				bg = colFrame:CreateTexture(nil, "ARTWORK")
+				bg:SetTexture(blankTex)
+				bg:SetVertexColor(0, 0, 0, 0.9)
+				colFrame.lineBgs[idx] = bg
+			end
+			local t = colFrame.lines[idx]
 			if not t then
-				t = colFrame:CreateTexture(nil, "ARTWORK")
+				t = colFrame:CreateTexture(nil, "OVERLAY")
 				t:SetTexture(blankTex)
-				colFrame.lines[colFrame.usedLines] = t
+				colFrame.lines[idx] = t
 			end
 			if active then
-				t:SetVertexColor(0.95, 0.78, 0.25, 0.95)
+				t:SetVertexColor(0.95, 0.78, 0.16, 0.95)
 			else
-				t:SetVertexColor(0.45, 0.45, 0.45, 0.75)
+				t:SetVertexColor(0.52, 0.52, 0.52, 0.85)
 			end
+			local minX, minY = math.min(x1, x2), math.min(y1, y2)
+			local dx, dy = math.abs(x2 - x1), math.abs(y2 - y1)
+			bg:ClearAllPoints()
+			bg:SetPoint("TOPLEFT", colFrame, "TOPLEFT", minX - 3, -(minY - 3))
+			bg:SetSize(dx + 6, dy + 6)
+			bg:Show()
 			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", colFrame, "TOPLEFT", math.min(x1, x2) - 1, -math.min(y1, y2) + 1)
-			t:SetSize(math.abs(x2 - x1) + 2, math.abs(y2 - y1) + 2)
+			t:SetPoint("TOPLEFT", colFrame, "TOPLEFT", minX - 2, -(minY - 2))
+			t:SetSize(dx + 4, dy + 4)
 			t:Show()
 		end
 
@@ -375,73 +471,91 @@ do
 
 		local function createColumn(treeIndex)
 			local p = CreateFrame("Frame", nil, book)
-			p:SetPoint("TOPLEFT", book, "TOPLEFT", 12 + 310 * (treeIndex - 1), -68)
+			p:SetPoint("TOPLEFT", book, "TOPLEFT", 12 + (COL + COL_GAP) * (treeIndex - 1), -58)
 			p:SetSize(COL, CH)
 			p:SetTemplate("Default")
-			p:SetBackdropColor(0.05, 0.05, 0.05, 0.95)
-			p.nodes, p.lines, p.art, p.tree = {}, {}, {}, treeIndex
+			p:SetBackdropColor(0.04, 0.04, 0.04, 0.96)
+			p.nodes, p.lines, p.lineBgs, p.art, p.tree = {}, {}, {}, {}, treeIndex
+
+			local artW = COL - 2
+			local artH = CH - 35
+			local leftW = math.floor(artW * 0.84)
+			local rightW = artW - leftW
+			local topH = math.floor(artH * 0.77)
+			local botH = artH - topH
 
 			local function addArtPiece(key, x, y, w, h, u, v)
 				local art = p:CreateTexture(nil, "BORDER")
 				art:SetPoint("TOPLEFT", p, "TOPLEFT", x, -y)
 				art:SetSize(w, h)
 				art:SetTexCoord(0, u, 0, v)
-				art:SetVertexColor(0.75, 0.75, 0.75)
+				art:SetVertexColor(0.92, 0.92, 0.92)
 				p.art[key] = art
 			end
-			addArtPiece("TopLeft",     1,  40, 256, 351, 1,      1)
-			addArtPiece("TopRight",  257,  40,  44, 351, 0.6875, 1)
-			addArtPiece("BottomLeft",  1, 391, 256, 104, 1,      0.5859375)
-			addArtPiece("BottomRight",257,391,  44, 104, 0.6875, 0.5859375)
+			addArtPiece("TopLeft",     1,          34,       leftW,  topH, 1,      1)
+			addArtPiece("TopRight",    1 + leftW,  34,       rightW, topH, 0.6875, 1)
+			addArtPiece("BottomLeft",  1,          34 + topH, leftW, botH, 1,      0.5859375)
+			addArtPiece("BottomRight", 1 + leftW,  34 + topH, rightW, botH, 0.6875, 0.5859375)
 
 			p.shade = p:CreateTexture(nil, "ARTWORK")
-			p.shade:SetPoint("TOPLEFT", 1, -40)
+			p.shade:SetPoint("TOPLEFT", 1, -34)
 			p.shade:SetPoint("BOTTOMRIGHT", -1, 1)
 			p.shade:SetTexture(blankTex)
-			p.shade:SetVertexColor(0.02, 0.02, 0.02, 0.25)
+			p.shade:SetVertexColor(0.01, 0.01, 0.01, 0.12)
 
 			local cap = CreateFrame("Frame", nil, p)
 			cap:SetPoint("TOPLEFT", 1, -1)
-			cap:SetSize(COL - 2, 39)
+			cap:SetSize(COL - 2, 33)
+			cap:SetFrameLevel(p:GetFrameLevel() + 5)
 
 			local capBg = cap:CreateTexture(nil, "BACKGROUND")
 			capBg:SetAllPoints(cap)
 			capBg:SetTexture(blankTex)
-			capBg:SetVertexColor(0.09, 0.09, 0.09, 0.95)
+			capBg:SetVertexColor(0.06, 0.06, 0.06, 0.96)
 
 			p.focus = cap:CreateTexture(nil, "BORDER")
 			p.focus:SetAllPoints(cap)
 			p.focus:SetTexture(blankTex)
-			p.focus:SetVertexColor(1, 0.82, 0.2, 0.14)
+			p.focus:SetVertexColor(1, 0.82, 0.2, 0.12)
 
 			local capLine = cap:CreateTexture(nil, "ARTWORK")
 			capLine:SetPoint("BOTTOMLEFT", cap, "BOTTOMLEFT", 0, 0)
 			capLine:SetPoint("BOTTOMRIGHT", cap, "BOTTOMRIGHT", 0, 0)
 			capLine:SetHeight(1)
 			capLine:SetTexture(blankTex)
-			capLine:SetVertexColor(0.28, 0.28, 0.28, 0.9)
+			capLine:SetVertexColor(0.24, 0.24, 0.24, 0.95)
 
 			local iconHolder = CreateFrame("Frame", nil, cap)
 			iconHolder:SetSize(26, 26)
-			iconHolder:SetPoint("LEFT", cap, "LEFT", 8, 0)
+			iconHolder:SetPoint("LEFT", cap, "LEFT", 4, 0)
 			iconHolder:SetTemplate("Default")
 			p.icon = iconHolder:CreateTexture(nil, "ARTWORK")
 			p.icon:SetPoint("TOPLEFT", 1, -1)
 			p.icon:SetPoint("BOTTOMRIGHT", -1, 1)
 			p.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-			p.name = cap:CreateFontString(nil, "OVERLAY")
-			p.name:FontTemplate(nil, 14, "OUTLINE")
-			p.name:SetTextColor(1, 0.82, 0)
-			p.name:SetPoint("LEFT", iconHolder, "RIGHT", 8, 0)
-			p.name:SetWidth(205)
-			p.name:SetJustifyH("LEFT")
+			p.roleIcons = {}
+			for rIdx = 1, 2 do
+				local rt = cap:CreateTexture(nil, "OVERLAY")
+				rt:SetSize(13, 13)
+				rt:SetTexture(roleTex)
+				rt:SetPoint("RIGHT", cap, "RIGHT", -4 - (rIdx - 1) * 14, 0)
+				rt:Hide()
+				p.roleIcons[rIdx] = rt
+			end
 
 			p.points = cap:CreateFontString(nil, "OVERLAY")
-			p.points:FontTemplate(nil, 15, "OUTLINE")
+			p.points:FontTemplate(nil, 13, "OUTLINE")
 			p.points:SetTextColor(1, 1, 1)
-			p.points:SetPoint("RIGHT", cap, "RIGHT", -12, 0)
+			p.points:SetPoint("RIGHT", cap, "RIGHT", -34, 0)
 			p.points:SetJustifyH("RIGHT")
+
+			p.name = cap:CreateFontString(nil, "OVERLAY")
+			p.name:FontTemplate(nil, 12, "OUTLINE")
+			p.name:SetTextColor(1, 0.82, 0)
+			p.name:SetPoint("LEFT", iconHolder, "RIGHT", 5, 0)
+			p.name:SetPoint("RIGHT", p.points, "LEFT", -3, 0)
+			p.name:SetJustifyH("LEFT")
 
 			return p
 		end
@@ -481,7 +595,7 @@ do
 			return trees, maxDepth
 		end
 
-		local function drawColumn(colFrame, data, group, depth, available, active)
+		local function drawColumn(colFrame, data, group, depth, available, active, isPrimary)
 			if colFrame.bg ~= data.bg then
 				local base = "Interface\\TalentFrame\\"..data.bg.."-"
 				for key, art in pairs(colFrame.art) do
@@ -493,21 +607,38 @@ do
 			colFrame.icon:SetTexture(data.icon)
 			colFrame.name:SetText(data.name or "")
 			colFrame.points:SetText(data.spent or 0)
-			colFrame.shade:SetVertexColor(0.02, 0.02, 0.02, active and 0.24 or 0.54)
+			colFrame.shade:SetVertexColor(0.01, 0.01, 0.01, active and 0.12 or 0.48)
 
-			if selectedTab() == colFrame.tree then
+			-- Роли ветки
+			local _, classFile = UnitClass("player")
+			local roles = classFile and CLASS_TREE_ROLES[classFile] and CLASS_TREE_ROLES[classFile][colFrame.tree]
+			local roleCount = roles and #roles or 0
+			for rIdx = 1, 2 do
+				local rt = colFrame.roleIcons[rIdx]
+				local roleKey = roles and roles[roleCount - rIdx + 1]
+				if roleKey and ROLE_COORDS[roleKey] then
+					rt:SetTexCoord(unpack(ROLE_COORDS[roleKey]))
+					rt:Show()
+				else
+					rt:Hide()
+				end
+			end
+			colFrame.points:ClearAllPoints()
+			colFrame.points:SetPoint("RIGHT", colFrame.points:GetParent(), "RIGHT", -(6 + roleCount * 15), 0)
+
+			if isPrimary then
 				colFrame.focus:Show()
 			else
 				colFrame.focus:Hide()
 			end
 
-			local step = math.min(66, 398 / math.max(1, depth - 1))
-			local dim = math.min(40, math.floor(step - 6))
-			local startY = 265 - (depth - 1) * step / 2
+			local step = math.min(46, 390 / math.max(1, depth - 1))
+			local dim = math.min(32, math.floor(step - 6))
+			local startY = 252 - (depth - 1) * step / 2
 
 			for i = 1, #data do
 				local e = data[i]
-				e.x = 49 + (e.col - 1) * 68
+				e.x = 29 + (e.col - 1) * 47
 				e.y = startY + (e.tier - 1) * step
 			end
 
@@ -528,19 +659,24 @@ do
 
 				local r, g, bl
 				if not live then
-					r, g, bl = 0.42, 0.42, 0.42
+					r, g, bl = 0.28, 0.28, 0.28
 				elseif e.rank >= e.cap then
 					r, g, bl = 1.0, 0.82, 0.0
 				else
-					r, g, bl = 0.25, 0.90, 0.35
+					r, g, bl = 0.20, 0.95, 0.25
 				end
 
 				b.pic:SetDesaturated(not live)
-				b.pic:SetVertexColor(live and 1 or 0.62, live and 1 or 0.62, live and 1 or 0.62)
+				b.pic:SetVertexColor(live and 1 or 0.65, live and 1 or 0.65, live and 1 or 0.65)
 				b.rim:SetVertexColor(r, g, bl, 1)
-				b.rank:SetText(e.rank.."/"..e.cap)
-				b.rank:SetTextColor(r, g, bl)
-				if live then b.badge:Show() else b.badge:Hide() end
+
+				if spent then
+					b.rank:SetText(tostring(e.rank))
+					b.rank:SetTextColor(r, g, bl)
+					b.badge:Show()
+				else
+					b.badge:Hide()
+				end
 
 				connectPrereqs(colFrame, e, data.grid, GetTalentPrereqs(colFrame.tree, i, false, false, group))
 				b:Show()
@@ -552,62 +688,126 @@ do
 			end
 			for i = colFrame.usedLines + 1, #colFrame.lines do
 				colFrame.lines[i]:Hide()
+				if colFrame.lineBgs[i] then colFrame.lineBgs[i]:Hide() end
 			end
 		end
 
 		local function buildWideBook()
 			book = CreateFrame("Frame", "ElvUI_WideTalentFrame", PlayerTalentFrame)
 			book:SetSize(W, HGT)
-			book:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-			book:SetFrameStrata("DIALOG")
-			book:SetFrameLevel(PlayerTalentFrame:GetFrameLevel() + 32)
+			book:SetPoint("TOPLEFT", PlayerTalentFrame, "TOPLEFT", 11, -12)
+			book:SetFrameStrata(PlayerTalentFrame:GetFrameStrata() or "MEDIUM")
+			book:SetFrameLevel(PlayerTalentFrame:GetFrameLevel() + 25)
 			book:EnableMouse(true)
 			book:SetClampedToScreen(true)
 			book:SetTemplate("Transparent")
-			book:SetBackdropColor(0.06, 0.06, 0.06, 0.97)
+			book:SetBackdropColor(0.05, 0.05, 0.05, 0.96)
 			book:Hide()
 
-			local headerBg = book:CreateTexture(nil, "BORDER")
-			headerBg:SetPoint("TOPLEFT", 1, -1)
-			headerBg:SetPoint("TOPRIGHT", -1, -1)
-			headerBg:SetHeight(25)
-			headerBg:SetTexture(blankTex)
-			headerBg:SetVertexColor(0.10, 0.10, 0.10, 0.95)
+			-- Поддержка Alt + ЛКМ / ПКМ перемещения (двигаем родительский PlayerTalentFrame)
+			book:HookScript("OnMouseDown", function(_, btn)
+				if E.db and E.db.general and E.db.general.moveBlizzFrames and IsAltKeyDown() and not InCombatLockdown() then
+					if btn == "LeftButton" then
+						PlayerTalentFrame:SetMovable(true)
+						PlayerTalentFrame:SetClampedToScreen(true)
+						PlayerTalentFrame:StartMoving()
+					elseif btn == "RightButton" then
+						PlayerTalentFrame:StopMovingOrSizing()
+						if _G.UpdateUIPanelPositions then
+							_G.UpdateUIPanelPositions(PlayerTalentFrame)
+						end
+					end
+				end
+			end)
+			book:HookScript("OnMouseUp", function()
+				if not InCombatLockdown() and PlayerTalentFrame then
+					PlayerTalentFrame:StopMovingOrSizing()
+				end
+			end)
 
-			local headerLine = book:CreateTexture(nil, "ARTWORK")
-			headerLine:SetPoint("TOPLEFT", 1, -26)
-			headerLine:SetPoint("TOPRIGHT", -1, -26)
-			headerLine:SetHeight(1)
-			headerLine:SetTexture(blankTex)
-			headerLine:SetVertexColor(0.28, 0.28, 0.28, 0.9)
-
-			local title = book:CreateFontString(nil, "OVERLAY")
-			title:FontTemplate(nil, 14, "OUTLINE")
-			title:SetTextColor(1, 0.82, 0)
-			title:SetPoint("TOP", book, "TOP", 0, -6)
-			title:SetText(TALENTS or tr("Таланты", "Talents"))
+			book.title = book:CreateFontString(nil, "OVERLAY")
+			book.title:FontTemplate(nil, 13, "OUTLINE")
+			book.title:SetTextColor(1, 0.82, 0)
+			book.title:SetPoint("TOP", book, "TOP", 0, -8)
+			book.title:SetText(TALENTS or tr("Таланты", "Talents"))
 
 			local close = CreateFrame("Button", nil, book, "UIPanelCloseButton")
 			S:HandleCloseButton(close, book)
 			close:SetScript("OnClick", function() HideUIPanel(PlayerTalentFrame) end)
 
+			-- Кнопка копирования/импорта билда рядом с крестиком
+			book.copyBtn = CreateFrame("Button", nil, book)
+			book.copyBtn:SetSize(20, 20)
+			book.copyBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+			book.copyBtn.tex = book.copyBtn:CreateTexture(nil, "ARTWORK")
+			book.copyBtn.tex:SetAllPoints()
+			book.copyBtn.tex:SetTexture([[Interface\AddOns\ElvUI\Media\Textures\copy]])
+			book.copyBtn.tex:SetVertexColor(0.85, 0.85, 0.85)
+			book.copyBtn:SetScript("OnEnter", function(self)
+				self.tex:SetVertexColor(1, 0.82, 0)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				GameTooltip:AddLine(tr("Экспорт / Импорт билда", "Export / Import Build"), 1, 0.82, 0)
+				GameTooltip:AddLine(tr("Скопировать свой билд (Ctrl+C) или вставить чужой в предпросмотр.", "Copy your build (Ctrl+C) or paste one into preview."), 1, 1, 1)
+				GameTooltip:Show()
+			end)
+			book.copyBtn:SetScript("OnLeave", function(self)
+				self.tex:SetVertexColor(0.85, 0.85, 0.85)
+				hideTooltip(self)
+			end)
+			book.copyBtn:SetScript("OnClick", function()
+				local code = E:BuildTalentExportString(PlayerTalentFrame.talentGroup)
+				E:OpenTalentBuildPopup(code)
+			end)
+
+			-- Кнопка отправки кликабельной ссылки на билд в чат
+			book.linkBtn = CreateFrame("Button", nil, book)
+			book.linkBtn:SetSize(20, 20)
+			book.linkBtn:SetPoint("RIGHT", book.copyBtn, "LEFT", -8, 0)
+			book.linkBtn.tex = book.linkBtn:CreateTexture(nil, "ARTWORK")
+			book.linkBtn.tex:SetAllPoints()
+			book.linkBtn.tex:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
+			book.linkBtn.tex:SetVertexColor(0.95, 0.82, 0.25)
+			book.linkBtn:SetScript("OnEnter", function(self)
+				self.tex:SetVertexColor(1, 1, 1)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				GameTooltip:AddLine(tr("Отправить ссылку на билд в чат", "Link Talent Build in Chat"), 1, 0.82, 0)
+				GameTooltip:AddLine(tr("Игроки с ElvUI увидят кликабельную ссылку и смогут загрузить билд в предпросмотр.", "ElvUI users see a clickable link to load your build into preview."), 1, 1, 1)
+				GameTooltip:Show()
+			end)
+			book.linkBtn:SetScript("OnLeave", function(self)
+				self.tex:SetVertexColor(0.95, 0.82, 0.25)
+				hideTooltip(self)
+			end)
+			book.linkBtn:SetScript("OnClick", function()
+				local chatLink = E:BuildTalentChatLink(PlayerTalentFrame.talentGroup)
+				local eb = ChatEdit_ChooseBoxForSend and ChatEdit_ChooseBoxForSend()
+				if eb then
+					if not eb:IsShown() and ChatEdit_ActivateChat then
+						ChatEdit_ActivateChat(eb)
+					end
+					eb:Insert(chatLink)
+				end
+			end)
+
 			book.points = book:CreateFontString(nil, "OVERLAY")
-			book.points:FontTemplate(nil, 14, "OUTLINE")
+			book.points:FontTemplate(nil, 12, "OUTLINE")
 			book.points:SetTextColor(1, 0.82, 0)
-			book.points:SetPoint("LEFT", book, "TOPLEFT", 16, -47)
+			book.points:SetPoint("LEFT", book, "TOPLEFT", 14, -40)
 
 			book.status = book:CreateFontString(nil, "OVERLAY")
-			book.status:FontTemplate(nil, 13, "OUTLINE")
-			book.status:SetTextColor(0.80, 0.80, 0.80)
-			book.status:SetPoint("RIGHT", book, "TOPRIGHT", -16, -47)
+			book.status:FontTemplate(nil, 11, "OUTLINE")
+			book.status:SetTextColor(0.78, 0.78, 0.78)
+			book.status:SetPoint("LEFT", book.points, "RIGHT", 10, 0)
 
-			book.activate = makeElvButton(book, 170, 24, "", "ActivateButton")
-			book.activate:SetPoint("TOPRIGHT", book, "TOPRIGHT", -14, -35)
+			-- Кнопка активации неактивного спека (верх-право, авто-ширина под русский текст)
+			book.activate = makeElvButton(book, 200, 22, "", "ActivateButton")
+			book.activate:SetPoint("TOPRIGHT", book, "TOPRIGHT", -12, -29)
 
+			-- Боковые вертикальные вкладки спеков СПРАВА снаружи окна (как на скрине)
 			book.specs = {}
 			for i = 1, 9 do
 				local b = CreateFrame("Button", nil, book)
-				b:SetSize(30, 30)
+				b:SetSize(28, 28)
 				b.sourceName = "PlayerSpecTab"..i
 				b:SetTemplate("Default")
 				b.pic = b:CreateTexture(nil, "ARTWORK")
@@ -624,7 +824,7 @@ do
 					if not src then return end
 					local caption = (src.specIndex == "petspec1") and (PET or tr("Питомец", "Pet"))
 						or (tr("Набор талантов ", "Talent set ")..((src.specIndex or ""):match("%d+") or ""))
-					GameTooltip:SetOwner(self, "ANCHOR_TOP")
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 					GameTooltip:AddLine(caption, 1, 0.82, 0)
 					GameTooltip:Show()
 				end)
@@ -634,68 +834,66 @@ do
 
 			book.columns = { createColumn(1), createColumn(2), createColumn(3) }
 
-			book.glyph = makeElvButton(book, 118, 24, GLYPHS or tr("Символы", "Glyphs"), "Tab4")
-			book.glyph:SetPoint("BOTTOMLEFT", book, "BOTTOMLEFT", 12, 10)
-
-			book.single = makeElvButton(book, 128, 24, tr("Одна ветка", "Single tree"))
-			book.single:SetPoint("LEFT", book.glyph, "RIGHT", 8, 0)
-			book.single:SetScript("OnClick", function()
-				useSingleTree = true
-				showSingleTree()
-			end)
-
-			book.expand = makeElvButton(PlayerTalentFrame, 96, 22, tr("Все ветки", "All trees"))
-			book.expand:SetPoint("TOPRIGHT", PlayerTalentFrame.backdrop, "TOPRIGHT", -30, -6)
-			book.expand:SetFrameLevel(PlayerTalentFrame:GetFrameLevel() + 10)
-			book.expand:SetScript("OnClick", function()
-				useSingleTree = false
+			-- Нижние кнопки внутри окна (ровно по центру: «Изучить» | «Сброс»)
+			book.learn = makeElvButton(book, 100, 20, tr("Изучить", "Learn"))
+			book.learn:SetPoint("BOTTOM", book, "BOTTOM", -54, 10)
+			book.learn:SetScript("OnClick", function()
+				local src = native("LearnButton")
+				if isBtnEnabled(src) then
+					src:Click("LeftButton")
+				elseif LearnPreviewTalents then
+					LearnPreviewTalents(false)
+				end
 				if paint then paint() end
 			end)
-			book.expand:Hide()
 
-			book.shade = CreateFrame("Frame", nil, book)
-			book.shade:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -68)
-			book.shade:SetSize(W - 24, CH)
-			book.shade:SetFrameLevel(book:GetFrameLevel() + 20)
-			book.shade:SetTemplate("Default")
-			book.shade:SetBackdropColor(0.04, 0.04, 0.04, 0.96)
-			book.shade:EnableMouse(true)
-			book.shade:Hide()
+			book.reset = makeElvButton(book, 100, 20, tr("Сброс", "Reset"))
+			book.reset:SetPoint("BOTTOM", book, "BOTTOM", 54, 10)
+			book.reset:SetScript("OnClick", function()
+				local group = PlayerTalentFrame and PlayerTalentFrame.talentGroup or GetActiveTalentGroup(false, false)
+				if ResetGroupPreviewTalentPoints then
+					ResetGroupPreviewTalentPoints(false, group)
+				else
+					local src = native("ResetButton")
+					if isBtnEnabled(src) then src:Click("LeftButton") end
+				end
+				if PlayerTalentFrame_Refresh then PlayerTalentFrame_Refresh() end
+				if paint then paint() end
+			end)
 
-			book.back = makeElvButton(book, 160, 24, tr("К талантам", "Back to talents"))
-			book.back:SetPoint("BOTTOM", book, "BOTTOM", 0, 10)
-			book.back:SetScript("OnClick", function()
+			-- Нижние внешние вкладки (Таланты / Символы — как на скрине)
+			book.talentsTab = makeBottomTab(book, 88, TALENTS or tr("Таланты", "Talents"))
+			book.talentsTab:SetPoint("TOPLEFT", book, "BOTTOMLEFT", 10, -2)
+			book.talentsTab:SetScript("OnClick", function()
 				local tab = native("Tab"..(book.lastTree or 1))
 				if isBtnEnabled(tab) then
 					tab:Click()
 					if paint then paint() end
 				end
 			end)
-			book.back:Hide()
 
-			book.reset = makeElvButton(book, 118, 24, "", "ResetButton")
-			book.reset:SetPoint("BOTTOMRIGHT", book, "BOTTOMRIGHT", -12, 10)
+			book.glyphTab = makeBottomTab(book, 88, GLYPHS or tr("Символы", "Glyphs"))
+			book.glyphTab:SetPoint("LEFT", book.talentsTab, "RIGHT", 6, 0)
+			book.glyphTab.sourceName = "PlayerTalentFrameTab4"
+			book.glyphTab:SetScript("OnClick", relayClick)
 
-			book.learn = makeElvButton(book, 126, 24, "", "LearnButton")
-			book.learn:SetPoint("RIGHT", book.reset, "LEFT", -8, 0)
-
-			book.note = book:CreateFontString(nil, "OVERLAY")
-			book.note:FontTemplate(nil, 11)
-			book.note:SetTextColor(0.70, 0.70, 0.70)
-			book.note:SetJustifyH("RIGHT")
+			book.shade = CreateFrame("Frame", nil, book)
+			book.shade:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -58)
+			book.shade:SetSize(W - 24, CH)
+			book.shade:SetFrameLevel(book:GetFrameLevel() + 20)
+			book.shade:SetTemplate("Default")
+			book.shade:SetBackdropColor(0.04, 0.04, 0.04, 0.96)
+			book.shade:EnableMouse(true)
+			book.shade:Hide()
 		end
 
 		local function syncSpecTabs()
-			local count = 0
-			for i = 1, #book.specs do
-				local src = getSource(book.specs[i])
-				if src and src:IsShown() then count = count + 1 end
-			end
-			local x = (W - (count * 36 - 6)) / 2
+			local idx = 0
 			for i = 1, #book.specs do
 				local b = book.specs[i]
 				local src = getSource(b)
 				if src and src:IsShown() then
+					idx = idx + 1
 					local pic = src:GetNormalTexture()
 					if src.usingPortraitTexture then
 						SetPortraitTexture(b.pic, src.specIndex == "petspec1" and "pet" or "player")
@@ -708,8 +906,7 @@ do
 						b:SetBackdropBorderColor(unpack(E.media.bordercolor))
 					end
 					b:ClearAllPoints()
-					b:SetPoint("TOPLEFT", book, "TOPLEFT", x, -32)
-					x = x + 36
+					b:SetPoint("TOPLEFT", book, "TOPRIGHT", 3, -32 - (idx - 1) * 36)
 					b:Show()
 				else
 					b:Hide()
@@ -735,9 +932,9 @@ do
 
 			local targetH = math.max(1, target:GetHeight() or 332)
 			local parentScale = (target:GetParent() and target:GetParent():GetEffectiveScale()) or 1
-			local factor = math.min(1.25, 460 / targetH) * book:GetEffectiveScale() / parentScale
+			local factor = math.min(1.3, 470 / targetH) * book:GetEffectiveScale() / parentScale
 			target:SetScale(factor)
-			target:SetFrameStrata("DIALOG")
+			target:SetFrameStrata(book:GetFrameStrata() or "MEDIUM")
 			target:SetFrameLevel(book.shade:GetFrameLevel() + 4)
 			target:ClearAllPoints()
 			target:SetPoint("CENTER", book.shade, "CENTER", 0, 0)
@@ -751,18 +948,16 @@ do
 
 			for i = 1, #book.columns do book.columns[i]:Hide() end
 			book.shade:Show()
-			book.glyph:Hide()
-			book.single:Hide()
-			book.expand:Hide()
 			book.learn:Hide()
 			book.reset:Hide()
-			book.note:Hide()
-			book.back:Show()
-			book.points:SetText(GLYPHS or tr("Символы", "Glyphs"))
+			setBottomTabActive(book.talentsTab, false)
+			setBottomTabActive(book.glyphTab, true)
+			book.title:SetText(GLYPHS or tr("Символы", "Glyphs"))
+			book.points:SetText("")
 			book.status:SetText("")
 			syncControl(book.activate)
 			syncSpecTabs()
-			setNativeBackdropHidden(true)
+			setNativeHidden(true)
 			book:Show()
 			return true
 		end
@@ -770,8 +965,8 @@ do
 		local function updateWideBook()
 			if not PlayerTalentFrame or not PlayerTalentFrame:IsVisible() then
 				restoreGlyphs()
-				if book then book:Hide(); book.expand:Hide() end
-				setNativeBackdropHidden(false)
+				if book then book:Hide() end
+				setNativeHidden(false)
 				return
 			end
 
@@ -781,46 +976,34 @@ do
 			end
 
 			if PlayerTalentFrame.pet or PlayerTalentFrame.inspect or not tab or tab < 1 or tab > 4 or GetNumTalentTabs(false, false) ~= 3 then
-				if book then book:Hide(); book.expand:Hide() end
-				setNativeBackdropHidden(false)
+				if book then book:Hide() end
+				setNativeHidden(false)
 				return
 			end
 
 			if not book then buildWideBook() end
 
 			if tab == 4 then
-				if not useSingleTree then
-					if not InCombatLockdown() then
-						PlayerTalentFrame:ClearAllPoints()
-						PlayerTalentFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-					end
-					local rel = UIParent:GetEffectiveScale() / PlayerTalentFrame:GetEffectiveScale()
-					local scale = math.min(1, (UIParent:GetWidth() - 24) * rel / W, (UIParent:GetHeight() - 24) * rel / HGT)
-					book:SetScale(scale)
-					if not showGlyphsInBook() then showSingleTree() end
-				else
-					showSingleTree()
-				end
+				local rel = UIParent:GetEffectiveScale() / PlayerTalentFrame:GetEffectiveScale()
+				local scale = math.min(1, (UIParent:GetWidth() - 60) * rel / W, (UIParent:GetHeight() - 60) * rel / HGT)
+				book:SetScale(scale)
+				if not showGlyphsInBook() then showSingleTree() end
 				return
 			end
 
 			book.lastTree = tab
-			if useSingleTree then
-				showSingleTree()
-				return
-			end
-
-			if not InCombatLockdown() then
-				PlayerTalentFrame:ClearAllPoints()
-				PlayerTalentFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-			end
 
 			local rel = UIParent:GetEffectiveScale() / PlayerTalentFrame:GetEffectiveScale()
-			local scale = math.min(1, (UIParent:GetWidth() - 24) * rel / W, (UIParent:GetHeight() - 24) * rel / HGT)
+			local scale = math.min(1, (UIParent:GetWidth() - 60) * rel / W, (UIParent:GetHeight() - 60) * rel / HGT)
 			book:SetScale(scale)
 
-			local group = PlayerTalentFrame.talentGroup
-			local preview = GetCVarBool("previewTalents")
+			-- Всегда включаем предпросмотр талантов по умолчанию
+			if not GetCVarBool("previewTalents") then
+				SetCVar("previewTalents", "1")
+			end
+
+			local group = PlayerTalentFrame.talentGroup or 1
+			local preview = true
 			local trees, depth = readTrees(group, preview)
 			if not trees then
 				showSingleTree()
@@ -831,47 +1014,63 @@ do
 			local available = (GetUnspentTalentPoints(false, false, group) or 0) - staged
 			local active = GetActiveTalentGroup(false, false) == group
 
-			local ptsFS = native("TalentPointsText")
-			local ptsText = ptsFS and ptsFS:GetText()
-			if ptsText and ptsText ~= "" then
-				book.points:SetText(ptsText)
+			book.title:SetText(tr("Набор талантов ", "Talent Set ")..tostring(group))
+
+			if available > 0 then
+				book.points:SetText((TALENT_POINTS or tr("Очки талантов", "Talent Points"))..": |cff33ff33"..tostring(available).."|r")
 			else
-				book.points:SetText((TALENT_POINTS or tr("Очки талантов", "Talent Points"))..": "..tostring(available))
+				book.points:SetText("")
 			end
 
-			local stFrame = native("StatusFrame")
-			local stFS = native("StatusText")
-			if stFrame and stFrame:IsShown() and stFS and stFS:GetText() then
-				book.status:SetText(stFS:GetText())
+			if not active then
+				book.status:SetText(tr("Неактивный набор", "Inactive Spec"))
 			else
 				book.status:SetText("")
 			end
 
 			syncControl(book.activate)
-			syncControl(book.glyph)
 
-			local pBar = native("PreviewBar")
-			if pBar and pBar:IsShown() then
-				syncControl(book.learn)
-				syncControl(book.reset)
-				book.note:ClearAllPoints()
-				book.note:SetPoint("RIGHT", book.learn, "LEFT", -12, 0)
-				book.note:SetText(tr("Предпросмотр  ·  ПКМ убирает очко", "Preview  ·  Right-click removes a point"))
+			local hasPending = active and (staged > 0)
+			local function setPendingBtn(btn, enabled)
+				local fs = btn:GetFontString()
+				if enabled then
+					btn:Enable()
+					btn:SetAlpha(1)
+					if fs then fs:SetTextColor(1, 0.82, 0) end
+				else
+					btn:Disable()
+					btn:SetAlpha(0.55)
+					if fs then fs:SetTextColor(0.5, 0.5, 0.5) end
+				end
+				btn:Show()
+			end
+			setPendingBtn(book.learn, hasPending)
+			setPendingBtn(book.reset, hasPending)
+
+			setBottomTabActive(book.talentsTab, true)
+			setBottomTabActive(book.glyphTab, false)
+			local gSrc = getSource(book.glyphTab)
+			if gSrc and gSrc:IsShown() then
+				book.glyphTab:Show()
 			else
-				book.learn:Hide()
-				book.reset:Hide()
-				book.note:ClearAllPoints()
-				book.note:SetPoint("BOTTOMRIGHT", book, "BOTTOMRIGHT", -16, 16)
-				book.note:SetText(tr("Shift + ЛКМ по таланту  ·  Ссылка в чат", "Shift-click a talent  ·  Link in chat"))
+				book.glyphTab:Hide()
+			end
+
+			-- Определяем основную ветку (с наибольшим числом очков)
+			local primaryTree, maxSpent = 0, 0
+			for i = 1, 3 do
+				if (trees[i].spent or 0) > maxSpent then
+					maxSpent = trees[i].spent or 0
+					primaryTree = i
+				end
 			end
 
 			syncSpecTabs()
 			for i = 1, 3 do
-				drawColumn(book.columns[i], trees[i], group, depth, available, active)
+				drawColumn(book.columns[i], trees[i], group, depth, available, active, i == primaryTree)
 			end
 
-			setNativeBackdropHidden(true)
-			book.expand:Hide()
+			setNativeHidden(true)
 			book:Show()
 		end
 
@@ -892,13 +1091,35 @@ do
 			end
 		end
 
-		PlayerTalentFrame:HookScript("OnShow", schedulePaint)
+		PlayerTalentFrame:HookScript("OnShow", function()
+			if not InCombatLockdown() then
+				local conflicts = { CharacterFrame, SpellBookFrame, LFDParentFrame, FriendsFrame, QuestLogFrame, InspectFrame, PVPParentFrame }
+				for i = 1, #conflicts do
+					local cf = conflicts[i]
+					if cf and cf:IsShown() then
+						HideUIPanel(cf)
+					end
+				end
+			end
+			schedulePaint()
+		end)
+		if not PlayerTalentFrame._elvCloseOnOtherPanel then
+			PlayerTalentFrame._elvCloseOnOtherPanel = true
+			hooksecurefunc("ShowUIPanel", function(frame)
+				if not frame or frame == PlayerTalentFrame or frame == GameMenuFrame or InCombatLockdown() then return end
+				if PlayerTalentFrame:IsShown() and book and book:IsShown() then
+					local name = frame.GetName and frame:GetName()
+					if name and _G.UIPanelWindows and _G.UIPanelWindows[name] and _G.UIPanelWindows[name].area ~= "center" then
+						HideUIPanel(PlayerTalentFrame)
+					end
+				end
+			end)
+		end
 		PlayerTalentFrame:HookScript("OnHide", function()
 			restoreGlyphs()
-			setNativeBackdropHidden(false)
+			setNativeHidden(false)
 			if book then
 				book:Hide()
-				book.expand:Hide()
 			end
 		end)
 

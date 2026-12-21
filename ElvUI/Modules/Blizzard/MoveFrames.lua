@@ -7,6 +7,7 @@ local floor = math.floor
 local CreateFrame = CreateFrame
 local InCombatLockdown = InCombatLockdown
 local IsAltKeyDown = IsAltKeyDown
+local GetMouseFocus = GetMouseFocus
 local hooksecurefunc = hooksecurefunc
 
 -- Standard Blizzard + WoW Prime top-level windows
@@ -74,33 +75,83 @@ local LOD_FRAMES = {
 	Blizzard_TrainerUI = { "ClassTrainerFrame" },
 }
 
--- Child containers that absorb mouse events and should drag their parent window
-local SUB_FRAMES = {
-	PaperDollFrame = "CharacterFrame",
-	PetPaperDollFrame = "CharacterFrame",
-	ReputationFrame = "CharacterFrame",
-	SkillFrame = "CharacterFrame",
-	TokenFrame = "CharacterFrame",
-	LFDQueueFrame = "LFDParentFrame",
-	LFRQueueFrame = "LFRParentFrame",
-	LFRBrowseFrame = "LFRParentFrame",
-	PVPFrame = "PVPParentFrame",
-	PVPBattlegroundFrame = "PVPParentFrame",
-	FriendsListFrame = "FriendsFrame",
-	WhoFrame = "FriendsFrame",
-	GuildFrame = "FriendsFrame",
-	RaidFrame = "FriendsFrame",
-	InboxFrame = "MailFrame",
-	SendMailFrame = "MailFrame",
-	AuctionFrameBrowse = "AuctionFrame",
-	AuctionFrameBid = "AuctionFrame",
-	AuctionFrameAuctions = "AuctionFrame",
-	AchievementFrameHeader = "AchievementFrame",
-	InspectPaperDollFrame = "InspectFrame",
-	InspectPVPFrame = "InspectFrame",
-	InspectTalentFrame = "InspectFrame",
-	QuestLogScrollFrame = "QuestLogFrame",
-	QuestLogDetailScrollFrame = "QuestLogFrame",
+-- Safe container object types that can act as Alt-drag handles
+local DRAG_HANDLE_TYPES = {
+	Frame = true,
+	ScrollFrame = true,
+	Model = true,
+	PlayerModel = true,
+	DressUpModel = true,
+	TabardModel = true,
+	MessageFrame = true,
+	SimpleHTML = true,
+}
+
+-- HUD / non-window root frames that should never be moved by Alt-drag
+local BLOCKED_ROOT_NAMES = {
+	UIParent = true,
+	WorldFrame = true,
+	ElvUIParent = true,
+	GameTooltip = true,
+	ItemRefTooltip = true,
+	ShoppingTooltip1 = true,
+	ShoppingTooltip2 = true,
+	MinimapCluster = true,
+	Minimap = true,
+	MainMenuBar = true,
+	MultiBarLeft = true,
+	MultiBarRight = true,
+	MultiBarBottomLeft = true,
+	MultiBarBottomRight = true,
+	GeneralDockManager = true,
+	BuffFrame = true,
+	TemporaryEnchantFrame = true,
+	WatchFrame = true,
+	QuestWatchFrame = true,
+	CastingBarFrame = true,
+	PlayerFrame = true,
+	TargetFrame = true,
+	FocusFrame = true,
+	ZoneTextFrame = true,
+	SubZoneTextFrame = true,
+	UIErrorsFrame = true,
+	RaidWarningFrame = true,
+	RaidBossEmoteFrame = true,
+	LossOfControlFrame = true,
+	SpellActivationOverlayFrame = true,
+	WorldStateAlwaysUpFrame = true,
+	VehicleSeatIndicator = true,
+	DurabilityFrame = true,
+	TicketStatusFrame = true,
+	GhostFrame = true,
+	BNToastFrame = true,
+	BattlefieldMinimap = true,
+}
+
+local BLOCKED_PREFIXES = {
+	"^ElvUI",
+	"^ElvUF",
+	"^ElvAB",
+	"^ElvBar",
+	"^ElvNP",
+	"^LeftChat",
+	"^RightChat",
+	"^MMHolder",
+	"^Minimap",
+	"^DropDownList",
+	"^UIDropDownMenu",
+	"^ChatFrame",
+	"^ChatBar",
+	"^DetailsBaseFrame",
+	"^WeakAuras",
+	"^TellMeWhen",
+	"^TMW",
+	"^ActionButton",
+	"^MultiBar",
+	"^BuffButton",
+	"^DebuffButton",
+	"^MirrorTimer",
+	"^PartyMemberFrame",
 }
 
 local hookedFrames = {}
@@ -133,16 +184,47 @@ local function CanMoveFrame(frame)
 	return true
 end
 
+local function IsBlockedRoot(frame)
+	if not frame or type(frame) ~= "table" or not frame.GetObjectType then return true end
+	if frame == UIParent or frame == WorldFrame or frame == ElvUIParent then return true end
+
+	local name = frame.GetName and frame:GetName()
+	if name then
+		if BLOCKED_ROOT_NAMES[name] then return true end
+		for i = 1, #BLOCKED_PREFIXES do
+			if name:find(BLOCKED_PREFIXES[i]) then
+				return true
+			end
+		end
+	end
+
+	-- Don't drag fullscreen overlays (e.g. maximized WorldMapFrame)
+	if frame.GetWidth and frame.GetHeight and UIParent and UIParent.GetWidth then
+		local w, h = frame:GetWidth() or 0, frame:GetHeight() or 0
+		local uw, uh = UIParent:GetWidth() or 1024, UIParent:GetHeight() or 768
+		if w >= uw * 0.92 and h >= uh * 0.92 then
+			return true
+		end
+	end
+
+	return false
+end
+
 local function SaveOriginalPoint(frame)
 	if origPoints[frame] or not frame.GetNumPoints then return end
 	local n = frame:GetNumPoints()
 	if n and n > 0 then
 		local pts = {}
+		local fallbackParent = (frame.GetParent and frame:GetParent()) or UIParent
 		for i = 1, n do
 			local p, rel, rp, x, y = frame:GetPoint(i)
-			pts[i] = { p, rel, rp, x, y }
+			if p then
+				pts[#pts + 1] = { p, rel or fallbackParent, rp or p, x or 0, y or 0 }
+			end
 		end
-		origPoints[frame] = pts
+		if #pts > 0 then
+			origPoints[frame] = pts
+		end
 	end
 end
 
@@ -201,14 +283,19 @@ local function ResetSingleFrame(frame, silent)
 		frame:SetUserPlaced(false)
 	end
 
-	if name and _G.UIPanelWindows and _G.UIPanelWindows[name] and _G.UpdateUIPanelPositions then
+	local panelInfo = name and _G.UIPanelWindows and _G.UIPanelWindows[name]
+	if frame == _G.GameMenuFrame or (panelInfo and panelInfo.area == "center") then
+		frame:ClearAllPoints()
+		frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	elseif panelInfo and _G.UpdateUIPanelPositions then
 		if frame:IsShown() then
 			_G.UpdateUIPanelPositions(frame)
 		end
-	elseif origPoints[frame] then
+	elseif origPoints[frame] and #origPoints[frame] > 0 then
+		local fallbackParent = (frame.GetParent and frame:GetParent()) or UIParent
 		frame:ClearAllPoints()
 		for _, pt in ipairs(origPoints[frame]) do
-			frame:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5])
+			frame:SetPoint(pt[1], pt[2] or fallbackParent, pt[3] or pt[1], pt[4] or 0, pt[5] or 0)
 		end
 	else
 		frame:ClearAllPoints()
@@ -281,18 +368,29 @@ local function AttachDragHandle(handle, root)
 	handle:HookScript("OnMouseUp", OnMouseUpHandler)
 end
 
+local function HookSubtree(node, root, depth)
+	if not node or not root or depth > 6 then return end
+	local allowButtons = (root == _G.GameMenuFrame)
+	local children = { node:GetChildren() }
+	for i = 1, #children do
+		local child = children[i]
+		if child and child.GetObjectType then
+			local objType = child:GetObjectType()
+			if DRAG_HANDLE_TYPES[objType] or (allowButtons and objType == "Button") then
+				if not hookedFrames[child] and child.IsMouseEnabled and child:IsMouseEnabled() then
+					AttachDragHandle(child, root)
+				end
+				HookSubtree(child, root, depth + 1)
+			end
+		end
+	end
+end
+
 local function RegisterMovableFrame(frame)
 	if type(frame) == "string" then
 		frame = _G[frame]
 	end
-	if not frame or type(frame) ~= "table" or not frame.GetObjectType then return end
-	if frame == UIParent or frame == WorldFrame or frame == ElvUIParent then return end
-
-	-- Ignore ElvUI's own config/mover frames
-	local name = frame.GetName and frame:GetName()
-	if name and (name:find("^ElvUI") or name:find("^ElvUF") or name:find("^ElvAB")) then
-		return
-	end
+	if IsBlockedRoot(frame) then return end
 
 	if not registeredRoots[frame] then
 		registeredRoots[frame] = true
@@ -300,33 +398,42 @@ local function RegisterMovableFrame(frame)
 		frame:HookScript("OnHide", OnHideHandler)
 		frame:HookScript("OnShow", function(self)
 			if IsEnabled() then
+				HookSubtree(self, self, 0)
 				ApplyStoredPosition(self)
+				E:Delay(0.05, function()
+					if self:IsShown() and IsEnabled() then
+						HookSubtree(self, self, 0)
+					end
+				end)
 			end
 		end)
 	end
 
-	-- Attach mouse-enabled direct container children (never buttons/editboxes/sliders)
-	local children = { frame:GetChildren() }
-	for i = 1, #children do
-		local child = children[i]
-		if child and not hookedFrames[child] and child.GetObjectType and child:GetObjectType() == "Frame" then
-			if child.IsMouseEnabled and child:IsMouseEnabled() then
-				AttachDragHandle(child, frame)
-			end
-		end
-	end
+	HookSubtree(frame, frame, 0)
+end
 
-	-- Check known sub-frame mappings whose parent is this root
-	if name then
-		for subName, parentName in pairs(SUB_FRAMES) do
-			if parentName == name then
-				local sub = _G[subName]
-				if sub and sub ~= frame and sub:GetParent() == frame and not hookedFrames[sub] then
-					AttachDragHandle(sub, frame)
-				end
-			end
-		end
+-- Walk up from the frame currently under the cursor to find its top-level window
+local function FindTopLevelWindow(focus)
+	if not focus or focus == WorldFrame or focus == UIParent or focus == ElvUIParent then
+		return nil
 	end
+	local cur = focus
+	local guard = 0
+	while cur and guard < 20 do
+		guard = guard + 1
+		local parent = cur.GetParent and cur:GetParent()
+		if not parent or parent == UIParent or parent == ElvUIParent then
+			if IsBlockedRoot(cur) then return nil end
+			local w = cur.GetWidth and cur:GetWidth() or 0
+			local h = cur.GetHeight and cur:GetHeight() or 0
+			if w >= 120 and h >= 70 and cur:IsShown() then
+				return cur
+			end
+			return nil
+		end
+		cur = parent
+	end
+	return nil
 end
 
 function B:ResetMovedBlizzFrames()
@@ -366,17 +473,6 @@ function B:ScanMovableFrames()
 			local frameName = _G.UISpecialFrames[i]
 			if type(frameName) == "string" and frameName ~= "WorldMapFrame" then
 				RegisterMovableFrame(frameName)
-			end
-		end
-	end
-
-	for subName, parentName in pairs(SUB_FRAMES) do
-		local parent = _G[parentName]
-		local sub = _G[subName]
-		if parent and sub then
-			RegisterMovableFrame(parent)
-			if sub:GetParent() == parent then
-				AttachDragHandle(sub, parent)
 			end
 		end
 	end
@@ -421,6 +517,28 @@ function B:InitializeMoveFrames()
 			end
 			if IsEnabled() then
 				B:ScanMovableFrames()
+			end
+		end)
+
+		-- Dynamic Alt-hover watcher: catches any custom/lazy-created window and deeply nested
+		-- panels the moment the player holds Alt over them (zero work when Alt is not held).
+		local lastFocus
+		local watcher = CreateFrame("Frame")
+		watcher:SetScript("OnUpdate", function()
+			if not IsAltKeyDown() or not IsEnabled() then
+				lastFocus = nil
+				return
+			end
+			local focus = GetMouseFocus()
+			if not focus or focus == lastFocus then return end
+			lastFocus = focus
+
+			local root = FindTopLevelWindow(focus)
+			if not root then return end
+
+			RegisterMovableFrame(root)
+			if not hookedFrames[focus] and focus.GetObjectType and DRAG_HANDLE_TYPES[focus:GetObjectType()] then
+				AttachDragHandle(focus, root)
 			end
 		end)
 	end

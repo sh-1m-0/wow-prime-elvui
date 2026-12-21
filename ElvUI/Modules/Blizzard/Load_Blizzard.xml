@@ -9,4 +9,5 @@
 	<Script file="Durability.lua"/>
 	<Script file="CaptureBar.lua"/>
 	<Script file="MoveFrames.lua"/>
+	<Script file="TalentLinks.lua"/>
 </Ui>
