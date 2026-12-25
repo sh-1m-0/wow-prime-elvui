@@ -709,12 +709,12 @@ local function EquipmentInfoOptions()
 						type = "select",
 						name = L["Position"],
 						values = {
-							["TOP"] = "TOP",
-							["TOPLEFT"] = "TOPLEFT",
-							["TOPRIGHT"] = "TOPRIGHT",
-							["BOTTOM"] = "BOTTOM",
-							["BOTTOMLEFT"] = "BOTTOMLEFT",
-							["BOTTOMRIGHT"] = "BOTTOMRIGHT"
+							["TOP"] = L["Top"],
+							["TOPLEFT"] = L["Top Left"],
+							["TOPRIGHT"] = L["Top Right"],
+							["BOTTOM"] = L["Bottom"],
+							["BOTTOMLEFT"] = L["Bottom Left"],
+							["BOTTOMRIGHT"] = L["Bottom Right"]
 						},
 						set = function(info, value)
 							E.db.enhanced.equipment.itemlevel[info[#info]] = value
@@ -783,12 +783,12 @@ local function EquipmentInfoOptions()
 						type = "select",
 						name = L["Position"],
 						values = {
-							["TOP"] = "TOP",
-							["TOPLEFT"] = "TOPLEFT",
-							["TOPRIGHT"] = "TOPRIGHT",
-							["BOTTOM"] = "BOTTOM",
-							["BOTTOMLEFT"] = "BOTTOMLEFT",
-							["BOTTOMRIGHT"] = "BOTTOMRIGHT"
+							["TOP"] = L["Top"],
+							["TOPLEFT"] = L["Top Left"],
+							["TOPRIGHT"] = L["Top Right"],
+							["BOTTOM"] = L["Bottom"],
+							["BOTTOMLEFT"] = L["Bottom Left"],
+							["BOTTOMRIGHT"] = L["Bottom Right"]
 						},
 						set = function(info, value)
 							E.db.enhanced.equipment.durability[info[#info]] = value
@@ -1020,10 +1020,10 @@ local function MinimapOptions()
 						type = "select",
 						name = L["Grow direction"],
 						values = {
-							["TOPLEFT"] = "DOWN -> RIGHT",
-							["TOPRIGHT"] = "DOWN -> LEFT",
-							["BOTTOMLEFT"] = "UP -> RIGHT",
-							["BOTTOMRIGHT"] = "UP -> LEFT"
+							["TOPLEFT"] = L["DOWN -> RIGHT"],
+							["TOPRIGHT"] = L["DOWN -> LEFT"],
+							["BOTTOMLEFT"] = L["UP -> RIGHT"],
+							["BOTTOMRIGHT"] = L["UP -> LEFT"]
 						}
 					},
 					buttonsPerRow = {
@@ -1102,15 +1102,15 @@ local function MinimapOptions()
 								type = "select",
 								name = L["Position"],
 								values = {
-									["TOPLEFT"] = "TOPLEFT",
-									["LEFT"] = "LEFT",
-									["BOTTOMLEFT"] = "BOTTOMLEFT",
-									["RIGHT"] = "RIGHT",
-									["TOPRIGHT"] = "TOPRIGHT",
-									["BOTTOMRIGHT"] = "BOTTOMRIGHT",
-									["CENTER"] = "CENTER",
-									["TOP"] = "TOP",
-									["BOTTOM"] = "BOTTOM"
+									["TOPLEFT"] = L["Top Left"],
+									["LEFT"] = L["Left"],
+									["BOTTOMLEFT"] = L["Bottom Left"],
+									["RIGHT"] = L["Right"],
+									["TOPRIGHT"] = L["Top Right"],
+									["BOTTOMRIGHT"] = L["Bottom Right"],
+									["CENTER"] = L["Center"],
+									["TOP"] = L["Top"],
+									["BOTTOM"] = L["Bottom"]
 								}
 							},
 							xOffset = {
@@ -1722,15 +1722,15 @@ local function InterruptTrackerOptions()
 						type = "select",
 						name = L["Text Position"],
 						values = {
-							TOPLEFT = "TOPLEFT",
-							LEFT = "LEFT",
-							BOTTOMLEFT = "BOTTOMLEFT",
-							RIGHT = "RIGHT",
-							TOPRIGHT = "TOPRIGHT",
-							BOTTOMRIGHT = "BOTTOMRIGHT",
-							CENTER = "CENTER",
-							TOP = "TOP",
-							BOTTOM = "BOTTOM"
+							TOPLEFT = L["Top Left"],
+							LEFT = L["Left"],
+							BOTTOMLEFT = L["Bottom Left"],
+							RIGHT = L["Right"],
+							TOPRIGHT = L["Top Right"],
+							BOTTOMRIGHT = L["Bottom Right"],
+							CENTER = L["Center"],
+							TOP = L["Top"],
+							BOTTOM = L["Bottom"]
 						}
 					},
 					xOffset = {

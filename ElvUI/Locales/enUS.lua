@@ -531,6 +531,7 @@ L["Displays remaining PvP flag timer"] = true
 L["Displays the number of group/raid members targeting the unit"] = true
 L["Displays the race of the unit"] = true
 L["Displays Paragon level (WoW Prime)"] = true
+L["Displays Paragon level, or regular level if none (WoW Prime)"] = true
 L["Displays colored Paragon level (WoW Prime)"] = true
 L["Displays short Paragon level label (WoW Prime)"] = true
 L["Displays current and max Paragon experience (WoW Prime)"] = true

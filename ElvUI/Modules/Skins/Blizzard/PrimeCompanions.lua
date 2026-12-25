@@ -12,6 +12,7 @@ local function SkinsEnabled()
 end
 
 local function LoadPrimeCompanions()
+	if E.private and E.private.skins and E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeCompanions == false) then return end
 	if not SkinsEnabled() or not SpellBookFrame then return end
 
 	local floor, max, min, abs, cos, sin, pi = math.floor, math.max, math.min, math.abs, math.cos, math.sin, math.pi

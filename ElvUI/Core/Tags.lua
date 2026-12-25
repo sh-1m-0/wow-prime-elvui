@@ -1000,6 +1000,7 @@ E.TagInfo = {
 	["arena:number"] = {category = L["Miscellaneous"], description = L["Displays the arena number 1-5"]},
 	["race"] = {category = L["Miscellaneous"], description = L["Displays the race of the unit"]},
 	["paragon:level"] = {category = L["Miscellaneous"], description = L["Displays Paragon level (WoW Prime)"]},
+	["paragon:smartlevel"] = {category = L["Miscellaneous"], description = L["Displays Paragon level, or regular level if none (WoW Prime)"]},
 	["paragon:color-level"] = {category = L["Miscellaneous"], description = L["Displays colored Paragon level (WoW Prime)"]},
 	["paragon:short"] = {category = L["Miscellaneous"], description = L["Displays short Paragon level label (WoW Prime)"]},
 	["paragon:xp"] = {category = L["Miscellaneous"], description = L["Displays current and max Paragon experience (WoW Prime)"]},

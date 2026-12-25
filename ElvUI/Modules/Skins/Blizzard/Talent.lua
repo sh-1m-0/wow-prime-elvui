@@ -232,8 +232,27 @@ do
 		end
 		local function setNativeHidden(hidden)
 			if not PlayerTalentFrame then return end
+			local targetAlpha = hidden and 0 or 1
 			if PlayerTalentFrame.backdrop then
-				PlayerTalentFrame.backdrop:SetAlpha(hidden and 0 or 1)
+				PlayerTalentFrame.backdrop:SetAlpha(targetAlpha)
+			end
+			-- Hide all native PlayerTalentFrame regions & children (old 1-tree scroll, tabs, title, Prime buttons)
+			-- while keeping our wide `book` and `GlyphFrame` completely untouched!
+			if PlayerTalentFrame.GetNumRegions then
+				for i = 1, PlayerTalentFrame:GetNumRegions() do
+					local r = select(i, PlayerTalentFrame:GetRegions())
+					if r and r.SetAlpha then
+						r:SetAlpha(targetAlpha)
+					end
+				end
+			end
+			if PlayerTalentFrame.GetNumChildren then
+				for i = 1, PlayerTalentFrame:GetNumChildren() do
+					local c = select(i, PlayerTalentFrame:GetChildren())
+					if c and c ~= book and c ~= _G.GlyphFrame and c.SetAlpha then
+						c:SetAlpha(targetAlpha)
+					end
+				end
 			end
 			if _G.UIPanelWindows and _G.UIPanelWindows.PlayerTalentFrame then
 				_G.UIPanelWindows.PlayerTalentFrame.width = hidden and (W + 44) or 384

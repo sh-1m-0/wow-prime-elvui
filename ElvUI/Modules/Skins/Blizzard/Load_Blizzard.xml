@@ -43,6 +43,7 @@
 	<Script file="PrimeCompanions.lua"/>
 	<Script file="PrimeRetinue.lua"/>
 	<Script file="PrimeCollections.lua"/>
+	<Script file="PrimeKladbosha.lua"/>
 	<Script file="Stable.lua"/>
 	<Script file="Tabard.lua"/>
 	<Script file="Talent.lua"/>
@@ -59,4 +60,17 @@
 	<Script file="WorldStateFrame.lua"/>
 	<Script file="CFixBorder.lua"/>
 	<Script file="AutoAbsorb.lua"/>
+	<Script file="PrimePerks.lua"/>
+	<Script file="PrimeItemBank.lua"/>
+	<Script file="PrimeParagon.lua"/>
+	<Script file="PrimeHub.lua"/>
+	<Script file="PrimeWaveTrial.lua"/>
+	<Script file="PrimeEncounterJournal.lua"/>
+	<Script file="PrimeArtifact.lua"/>
+	<Script file="PrimeBackLook.lua"/>
+	<Script file="PrimeTitanRank.lua"/>
+	<Script file="PrimeResetCD.lua"/>
+	<Script file="PrimeTalorian.lua"/>
+	<Script file="PrimeBG.lua"/>
+	<Script file="PrimeAttuneAtlas.lua"/>
 </Ui>

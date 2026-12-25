@@ -14,6 +14,7 @@ local function SkinsEnabled()
 end
 
 local function LoadPrimeProfessions()
+	if E.private and E.private.skins and E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeProfessions == false) then return end
 	if not SkinsEnabled() or not SpellBookFrame or not SpellBookProfessionFrame then return end
 
 	local floor, max, min = math.floor, math.max, math.min

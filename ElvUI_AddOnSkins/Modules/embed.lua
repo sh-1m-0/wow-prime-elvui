@@ -12,7 +12,7 @@ local hooksecurefunc = hooksecurefunc
 local NUM_CHAT_WINDOWS = NUM_CHAT_WINDOWS
 
 function EMB:GetChatWindowInfo()
-	local chatTabInfo = {["NONE"] = "NONE"}
+	local chatTabInfo = {["NONE"] = L["None"]}
 	for i = 1, NUM_CHAT_WINDOWS do
 		chatTabInfo["ChatFrame"..i] = _G["ChatFrame"..i.."Tab"]:GetText()
 	end

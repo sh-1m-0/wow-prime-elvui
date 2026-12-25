@@ -397,6 +397,7 @@ local function WireStoreCollectionLinks()
 end
 
 local function LoadSkin()
+	if E.private and E.private.skins and E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeCollections == false) then return end
 	if not SkinsEnabled() or not _G.CollectionsJournal then return end
 
 	local highlightTex = (E.Media and E.Media.Textures and E.Media.Textures.Highlight) or (E.media and E.media.blankTex) or "Interface\\Buttons\\WHITE8x8"

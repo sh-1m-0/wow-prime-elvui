@@ -1467,18 +1467,21 @@ local function LoadPrimeSpellbook()
 	end
 
 	local function SetNativeSpellWidgetsHidden(hidden)
+		local inCombat = InCombatLockdown()
 		for i = 1, #NATIVE_WIDGETS do
 			local obj = _G[NATIVE_WIDGETS[i]]
 			if obj then
 				if hidden then
 					obj:SetAlpha(0)
-					if obj.EnableMouse then obj:EnableMouse(false) end
-					if obj.Hide and NATIVE_WIDGETS[i] ~= "SpellBookCloseButton" then
-						obj:Hide()
+					if not inCombat then
+						if obj.EnableMouse then obj:EnableMouse(false) end
+						if obj.Hide and NATIVE_WIDGETS[i] ~= "SpellBookCloseButton" then
+							obj:Hide()
+						end
 					end
 				else
 					obj:SetAlpha(1)
-					if obj.EnableMouse then obj:EnableMouse(true) end
+					if not inCombat and obj.EnableMouse then obj:EnableMouse(true) end
 				end
 			end
 		end
@@ -1496,22 +1499,24 @@ local function LoadPrimeSpellbook()
 						}
 					end
 					if child.SetAlpha then child:SetAlpha(0) end
-					if child.EnableMouse then child:EnableMouse(false) end
+					if not inCombat and child.EnableMouse then child:EnableMouse(false) end
 				end
 			end
-			for i = 1, 12 do
-				local btn = _G["SpellButton"..i]
-				if btn then btn:Hide() end
-			end
-			for i = 1, 8 do
-				local tab = _G["SpellBookSkillLineTab"..i]
-				if tab then tab:Hide() end
+			if not inCombat then
+				for i = 1, 12 do
+					local btn = _G["SpellButton"..i]
+					if btn then btn:Hide() end
+				end
+				for i = 1, 8 do
+					local tab = _G["SpellBookSkillLineTab"..i]
+					if tab then tab:Hide() end
+				end
 			end
 		else
 			for child, saved in pairs(dimmedNativeChildren) do
 				if child then
 					if child.SetAlpha then child:SetAlpha(saved.alpha or 1) end
-					if child.EnableMouse then child:EnableMouse(saved.mouse) end
+					if not inCombat and child.EnableMouse then child:EnableMouse(saved.mouse) end
 				end
 				dimmedNativeChildren[child] = nil
 			end
@@ -1688,7 +1693,13 @@ local function LoadPrimeSpellbook()
 
 		local closeBtn = CreateFrame("Button", nil, root, "UIPanelCloseButton")
 		S:HandleCloseButton(closeBtn, root)
-		closeBtn:SetScript("OnClick", function() HideUIPanel(SpellBookFrame) end)
+		closeBtn:SetScript("OnClick", function()
+			if InCombatLockdown() then
+				UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
+				return
+			end
+			HideUIPanel(SpellBookFrame)
+		end)
 
 		local modeBtn = CreateFrame("Button", nil, root, "UIPanelButtonTemplate")
 		modeBtn:SetSize(56, 18)
@@ -2209,6 +2220,13 @@ local function LoadPrimeSpellbook()
 
 	local function DeactivatePrimeSpellbook()
 		if not ui then return end
+		if InCombatLockdown() then
+			-- Never Hide/Move protected SecureActionButton parents during combat!
+			-- Safely dim our overlay; PLAYER_REGEN_ENABLED will reconcile cleanly.
+			ui.root:SetAlpha(0)
+			if ui.filterMenu then ui.filterMenu:SetAlpha(0) end
+			return
+		end
 		CloseRankFlyout()
 		ui.filterMenu:Hide()
 		ui.root:Hide()
@@ -2228,16 +2246,26 @@ local function LoadPrimeSpellbook()
 	end
 
 	UpdateView = function()
+		if not SpellBookFrame or not SpellBookFrame:IsShown() then
+			return
+		end
 		if not ShouldShowPrimeSpellbook() then
 			DeactivatePrimeSpellbook()
 			return
 		end
 
-		if not ui then BuildUI() end
 		if InCombatLockdown() then
-			RefreshCooldowns()
+			-- Never create SecureActionButtonTemplate frames or Show/Hide them in combat!
+			-- If ui was already built & shown before combat, keep it visible and hide native alpha cleanly.
+			if ui then
+				SetNativeSpellWidgetsHidden(true)
+				ui.root:SetAlpha(1)
+				if ui.filterMenu then ui.filterMenu:SetAlpha(1) end
+				RefreshCooldowns()
+			end
 			return
 		end
+		if not ui then BuildUI() end
 
 		local cfg = GetDB()
 		local wide = IsWideEffective()
@@ -2551,7 +2579,14 @@ local function LoadPrimeSpellbook()
 	end
 
 	SpellBookFrame:HookScript("OnShow", ScheduleUpdate)
-	SpellBookFrame:HookScript("OnHide", DeactivatePrimeSpellbook)
+	SpellBookFrame:HookScript("OnHide", function()
+		-- Do NOT deactivate/hide ui.root on simple close! ui.root is a child of SpellBookFrame,
+		-- so keeping it shown prevents the old Blizzard skin from flashing when reopening in combat.
+		if not InCombatLockdown() then
+			CloseRankFlyout()
+			if ui and ui.filterMenu then ui.filterMenu:Hide() end
+		end
+	end)
 
 	if type(_G.SpellBookFrame_Update) == "function" then
 		hooksecurefunc("SpellBookFrame_Update", ScheduleUpdate)
@@ -2575,6 +2610,7 @@ local function LoadPrimeSpellbook()
 	end
 
 	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 	ev:RegisterEvent("SPELLS_CHANGED")
 	ev:RegisterEvent("LEARNED_SPELL_IN_TAB")
 	ev:RegisterEvent("PET_BAR_UPDATE")
@@ -2583,6 +2619,17 @@ local function LoadPrimeSpellbook()
 	ev:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 	ev:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_ENTERING_WORLD" then
+			-- Pre-build ui outside combat so even the very first open in combat shows the styled book cleanly
+			if not ui and not InCombatLockdown() then
+				BuildUI()
+				SetNativeSpellWidgetsHidden(true)
+				ui.root:SetAlpha(1)
+				ui.root:Show()
+				state.active = true
+			end
+			return
+		end
 		if not SpellBookFrame or not SpellBookFrame:IsShown() then return end
 		if event == "SPELL_UPDATE_COOLDOWN" then
 			RefreshCooldowns()

@@ -164,15 +164,15 @@ end
 
 local function getOptions()
 	local positionValues = {
-		TOPLEFT = "TOPLEFT",
-		LEFT = "LEFT",
-		BOTTOMLEFT = "BOTTOMLEFT",
-		RIGHT = "RIGHT",
-		TOPRIGHT = "TOPRIGHT",
-		BOTTOMRIGHT = "BOTTOMRIGHT",
-		CENTER = "CENTER",
-		TOP = "TOP",
-		BOTTOM = "BOTTOM"
+		TOPLEFT = L["Top Left"],
+		LEFT = L["Left"],
+		BOTTOMLEFT = L["Bottom Left"],
+		RIGHT = L["Right"],
+		TOPRIGHT = L["Top Right"],
+		BOTTOMRIGHT = L["Bottom Right"],
+		CENTER = L["Center"],
+		TOP = L["Top"],
+		BOTTOM = L["Bottom"]
 	}
 
 	local backdropValues = {
@@ -362,7 +362,7 @@ local function getOptions()
 								order = 1,
 								type = "range",
 								min = 6, max = 60, step = 1,
-								name = "Bar Height"
+								name = L["Bar Height"]
 							},
 							dbmFont = {
 								order = 2,
@@ -436,13 +436,13 @@ local function getOptions()
 								order = 1,
 								type = "range",
 								min = 0, max = 60, step = 1,
-								name = "Button Size"
+								name = L["Button Size"]
 							},
 							chatBarSpacing = {
 								order = 2,
 								type = "range",
 								min = 0, max = 60, step = 1,
-								name = "Button Spacing"
+								name = L["Button Spacing"]
 							},
 							chatBarTextPoint = {
 								order = 3,
@@ -478,7 +478,7 @@ local function getOptions()
 								order = 1,
 								type = "range",
 								min = 10, max = 40, step = 1,
-								name = "Bar Height"
+								name = L["Bar Height"]
 							},
 							bigwigsFontSize = {
 								order = 2,
@@ -504,7 +504,7 @@ local function getOptions()
 			embed = {
 				order = 3,
 				type = "group",
-				name = "Embed Settings",
+				name = L["Embed Settings"],
 				get = function(info) return E.db.addOnSkins.embed[info[#info]] end,
 				set = function(info, value)
 					E.db.addOnSkins.embed[info[#info]] = value
@@ -514,7 +514,7 @@ local function getOptions()
 					desc = {
 						order = 1,
 						type = "description",
-						name = "Settings to control Embedded AddOns: Available Embeds: Omen | Skada | Recount ",
+						name = L["Settings to control Embedded AddOns: Available Embeds: Omen | Skada | Recount "],
 					},
 					embedType = {
 						order = 2,
@@ -559,19 +559,19 @@ local function getOptions()
 					hideChat = {
 						order = 6,
 						type = "select",
-						name = "Hide Chat Frame",
+						name = L["Hide Chat Frame"],
 						values = E:GetModule("EmbedSystem"):GetChatWindowInfo(),
 						disabled = function() return E.db.addOnSkins.embed.embedType == "DISABLE" end
 					},
 					rightChatPanel = {
 						order = 7,
 						type = "toggle",
-						name = "Embed into Right Chat Panel"
+						name = L["Embed into Right Chat Panel"]
 					},
 					belowTopTab = {
 						order = 8,
 						type = "toggle",
-						name = "Embed Below Top Tab"
+						name = L["Embed Below Top Tab"]
 					}
 				}
 			}

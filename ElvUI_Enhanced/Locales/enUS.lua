@@ -235,3 +235,14 @@ L["Take Cash"] = true
 L["This addon has been disabled. You should install an updated version."] = true
 L["Where to show"] = true
 L["seconds"] = true
+
+-- Additional keys
+L["Challenge Mode"] = true
+L["DBM Timer Type"] = true
+L["Display quest levels at Quest Tracker."] = true
+L["Player Countdown"] = true
+L["Reload UI"] = true
+L["DOWN -> RIGHT"] = true
+L["DOWN -> LEFT"] = true
+L["UP -> RIGHT"] = true
+L["UP -> LEFT"] = true

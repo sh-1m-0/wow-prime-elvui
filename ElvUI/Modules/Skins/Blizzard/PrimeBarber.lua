@@ -251,6 +251,7 @@ end
 
 S:AddCallbackForAddon("PrimeBarber", "Skin_PrimeBarber", function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.barber then return end
+	if E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeBarber == false) then return end
 
 	local R = _G.PrimeBarberRoot
 	local B = _G.PrimeBarber

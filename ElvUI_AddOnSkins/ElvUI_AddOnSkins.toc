@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Author: Bunny, Azilroka, Sortokk
 ## WoW Prime Adaptation: Motherofgod
-## Version: 1.06
+## Version: 1.07
 ## Title: |cff1784d1E|r|cffe5e3e3lvUI|r |cff1784d1A|r|cffe5e3e3dd|r|cff1784d1O|r|cffe5e3e3n|r |cff1784d1S|r|cffe5e3e3kins|r
 ## Notes: Adapted for WoW Prime (wow-prime.ru)
 ## Notes: AddOn skins for ElvUI :)
