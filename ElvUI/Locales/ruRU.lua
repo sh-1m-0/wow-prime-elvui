@@ -746,6 +746,7 @@ L["Displays remaining PvP flag timer"] = "Отображает оставшее�
 L["Displays the number of group/raid members targeting the unit"] = "Отображает количество участников группы/рейда, выбравших юнита в цель"
 L["Displays the race of the unit"] = "Отображает расу юнита"
 L["Displays Paragon level (WoW Prime)"] = "Отображает уровень Парагона (WoW Prime)"
+L["Displays Paragon level, or regular level if none (WoW Prime)"] = "Отображает уровень Парагона, или обычный уровень, если Парагона нет (WoW Prime)"
 L["Displays colored Paragon level (WoW Prime)"] = "Отображает цветной уровень Парагона (WoW Prime)"
 L["Displays short Paragon level label (WoW Prime)"] = "Отображает краткую метку уровня Парагона (WoW Prime)"
 L["Displays current and max Paragon experience (WoW Prime)"] = "Отображает текущий и максимальный опыт Парагона (WoW Prime)"

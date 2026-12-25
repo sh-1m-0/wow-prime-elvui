@@ -1,6 +1,9 @@
 local E, _, V, P, G = unpack(ElvUI); --Import: Engine, Locales, PrivateDB, ProfileDB, GlobalDB
 local _, L = unpack(select(2, ...))
 
+local IS_RU = (GetLocale and GetLocale() == "ruRU")
+local function PL(ru, en) return IS_RU and ru or en end
+
 E.Options.args.skins = {
 	type = "group",
 	name = L["Skins"],
@@ -17,6 +20,13 @@ E.Options.args.skins = {
 			name = L["Blizzard"],
 			get = function(info) return E.private.skins.blizzard.enable end,
 			set = function(info, value) E.private.skins.blizzard.enable = value E:StaticPopup_Show("PRIVATE_RL") end
+		},
+		primeEnable = {
+			order = 2.5,
+			type = "toggle",
+			name = "WoW Prime",
+			get = function(info) return E.private.skins.prime.enable end,
+			set = function(info, value) E.private.skins.prime.enable = value E:StaticPopup_Show("PRIVATE_RL") end
 		},
 		ace3 = {
 			order = 3,
@@ -301,6 +311,127 @@ E.Options.args.skins = {
 				WorldStateFrame = {
 					type = "toggle",
 					name = L["World State Frame"],
+					desc = L["TOGGLESKIN_DESC"]
+				}
+			}
+		},
+		prime = {
+			order = 110,
+			type = "group",
+			name = "WoW Prime",
+			get = function(info) return E.private.skins.prime[info[#info]] end,
+			set = function(info, value) E.private.skins.prime[info[#info]] = value E:StaticPopup_Show("CONFIG_RL") end,
+			disabled = function() return not E.private.skins.prime.enable end,
+			guiInline = true,
+			args = {
+				autoAbsorb = {
+					type = "toggle",
+					name = PL("Автопоглощение", "Auto Absorb"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeArtifact = {
+					type = "toggle",
+					name = PL("Артефактное оружие", "Artifact Weapon"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeAttuneAtlas = {
+					type = "toggle",
+					name = PL("Атлас поглощения", "Attune Atlas"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeAuctionHouse = {
+					type = "toggle",
+					name = PL("Аукцион (Prime)", "Auction House (Prime)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeBackLook = {
+					type = "toggle",
+					name = PL("Аксессуары спины", "Back Accessories"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeBarber = {
+					type = "toggle",
+					name = PL("Парикмахерская (Prime)", "Barbershop (Prime)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeBG = {
+					type = "toggle",
+					name = PL("Поля боя / PvP (Prime)", "Battlegrounds / PvP (Prime)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeCollections = {
+					type = "toggle",
+					name = PL("Коллекции / Гардероб", "Collections / Wardrobe"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeCompanions = {
+					type = "toggle",
+					name = PL("Спутники / Транспорт", "Companions / Mounts"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeEncounterJournal = {
+					type = "toggle",
+					name = PL("Путеводитель по приключениям", "Encounter Journal"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeGuild = {
+					type = "toggle",
+					name = PL("Гильдия (Prime)", "Guild (Prime)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeHub = {
+					type = "toggle",
+					name = PL("Центр WoW Prime (/hub)", "WoW Prime Hub (/hub)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeItemBank = {
+					type = "toggle",
+					name = PL("Банк предметов", "Item Bank"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeKladbosha = {
+					type = "toggle",
+					name = PL("Кладбоша", "Kladbosha"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeParagon = {
+					type = "toggle",
+					name = PL("Парагон / Бонусы", "Paragon / Bonuses"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primePerks = {
+					type = "toggle",
+					name = PL("Перки", "Perks"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeProfessions = {
+					type = "toggle",
+					name = PL("Профессии (Prime)", "Professions (Prime)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeResetCD = {
+					type = "toggle",
+					name = PL("Сброс КД", "Reset Cooldowns"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeRetinue = {
+					type = "toggle",
+					name = PL("Свита / Расположение", "Retinue / Layout"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeTalorian = {
+					type = "toggle",
+					name = PL("Талориан (спутник)", "Talorian (Companion)"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeTitanRank = {
+					type = "toggle",
+					name = PL("Ступени Титана", "Titan Tiers"),
+					desc = L["TOGGLESKIN_DESC"]
+				},
+				primeWaveTrial = {
+					type = "toggle",
+					name = PL("Испытание волн", "Wave Trial"),
 					desc = L["TOGGLESKIN_DESC"]
 				}
 			}

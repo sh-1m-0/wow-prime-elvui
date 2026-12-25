@@ -1650,10 +1650,11 @@ end)
 			local maxOrigW = math_max(origBaseW or 338, baseNarrowW or 338) + 32
 
 			-- Расширяем все фиксированные полоски/подложки строк и разделители (в том числе с TOPLEFT+TOPRIGHT-от-LEFT)
+			local sbTex = frame.IsObjectType and frame:IsObjectType("StatusBar") and frame.GetStatusBarTexture and frame:GetStatusBarTexture() or nil
 			if frame.GetNumRegions then
 				for r = 1, frame:GetNumRegions() do
 					local reg = select(r, frame:GetRegions())
-					if reg and reg.IsObjectType and reg:IsObjectType("Texture") then
+					if reg and reg ~= sbTex and reg.IsObjectType and reg:IsObjectType("Texture") then
 						if not FixFixedRightPoints(reg, delta) and not HasRightRelativeAnchor(reg) then
 							local rw = reg.__elvOrigW or (reg:GetWidth() or 0)
 							if rw >= 180 and rw <= maxOrigW then
@@ -1830,9 +1831,13 @@ end)
 				return false
 			end
 
+			local sbTex = frame.IsObjectType and frame:IsObjectType("StatusBar") and frame.GetStatusBarTexture and frame:GetStatusBarTexture() or nil
 			if frame.GetNumRegions then
 				for r = 1, frame:GetNumRegions() do
-					MaybeExtendObj(select(r, frame:GetRegions()))
+					local reg = select(r, frame:GetRegions())
+					if reg ~= sbTex then
+						MaybeExtendObj(reg)
+					end
 				end
 			end
 

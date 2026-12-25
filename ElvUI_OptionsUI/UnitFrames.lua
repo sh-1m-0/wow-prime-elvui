@@ -1003,13 +1003,13 @@ local function GetOptionsTable_Power(hasDetatchOption, updateFunc, groupName, nu
 		config.args.EnergyManaRegen = {
 			order = 14,
 			type = "toggle",
-			name = E.NewSign..L["Energy/Mana Regen Tick"],
+			name = L["Energy/Mana Regen Tick"],
 			desc = L["Enables the five-second-rule ticks for Mana classes and Energy ticks for Rogues and Druids."]
 		}
 		config.args.PowerCostDisplay = {
 			order = 15,
 			type = "toggle",
-			name = E.NewSign..(L["PowerCostDisplay"] or "Power Cost Display"),
+			name = L["PowerCostDisplay"] or "Power Cost Display",
 			desc = L["PowerCostDisplaydesc"] or "Display spell resource cost on the power bar while casting."
 		}
 	end

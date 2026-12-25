@@ -110,6 +110,31 @@ V.skins = {
 		worldmap = true,
 		mirrorTimers = true,
 		WorldStateFrame = true
+	},
+	prime = {
+		enable = true,
+		autoAbsorb = true,
+		primeArtifact = true,
+		primeAttuneAtlas = true,
+		primeAuctionHouse = true,
+		primeBackLook = true,
+		primeBarber = true,
+		primeBG = true,
+		primeCollections = true,
+		primeCompanions = true,
+		primeEncounterJournal = true,
+		primeGuild = true,
+		primeHub = true,
+		primeItemBank = true,
+		primeKladbosha = true,
+		primeParagon = true,
+		primePerks = true,
+		primeProfessions = true,
+		primeResetCD = true,
+		primeRetinue = true,
+		primeTalorian = true,
+		primeTitanRank = true,
+		primeWaveTrial = true
 	}
 }
 

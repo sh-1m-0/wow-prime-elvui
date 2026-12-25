@@ -12,6 +12,7 @@ local function SkinsEnabled()
 end
 
 local function LoadPrimeRetinue()
+	if E.private and E.private.skins and E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeRetinue == false) then return end
 	if not SkinsEnabled() or not SpellBookFrame then return end
 
 	local abs, cos, sin, exp, min = math.abs, math.cos, math.sin, math.exp, math.min

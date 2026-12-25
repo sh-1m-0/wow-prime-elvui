@@ -45,7 +45,7 @@ function EFL:InsertOptions()
 						name = L["Status Icons Textures"],
 						values = {
 							["Default"] = L["Default"],
-							["Square"] = "Square",
+							["Square"] = L["Square"],
 							["D3"] = "Diablo 3"
 						}
 					},

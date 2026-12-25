@@ -197,6 +197,7 @@ end
 
 local function LoadSkin()
 	if E.private.skins.blizzard.enable ~= true or E.private.skins.blizzard.friends ~= true then return end
+	if E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeGuild == false) then return end
 	if _G.GuildFrameButton1 or not _G.GuildFrame or not _G.GuildRosterFrame then return end
 
 	-- 1. Main GuildFrame (Sirus HandlePortraitFrame look, preserving guild emblem & widened to 420px)
@@ -604,7 +605,103 @@ local function LoadSkin()
 		if GuildLogScrollFrameScrollBar then
 			SkinScrollBar(GuildLogScrollFrameScrollBar)
 		end
-		SkinDialogCloseButtons(GuildLogFrame)
+
+		local function SkinLogBtnClean(btn)
+			if not btn or btn._primeBtnSkinned then return end
+			btn._primeBtnSkinned = true
+			if btn.SetNormalTexture then btn:SetNormalTexture(""); btn.SetNormalTexture = E.noop end
+			if btn.SetPushedTexture then btn:SetPushedTexture(""); btn.SetPushedTexture = E.noop end
+			if btn.SetHighlightTexture then btn:SetHighlightTexture(""); btn.SetHighlightTexture = E.noop end
+			if btn.SetDisabledTexture then btn:SetDisabledTexture(""); btn.SetDisabledTexture = E.noop end
+			if btn.SetCheckedTexture then btn:SetCheckedTexture(""); btn.SetCheckedTexture = E.noop end
+			if btn.GetNumRegions then
+				for rIdx = 1, btn:GetNumRegions() do
+					local r = select(rIdx, btn:GetRegions())
+					if r and r:IsObjectType("Texture") then
+						r:SetTexture(nil)
+						r:SetAlpha(0)
+						r.SetTexture = E.noop
+						r.SetAlpha = E.noop
+					end
+				end
+			end
+			btn:SetTemplate("Default")
+			btn:SetBackdropColor(0.10, 0.10, 0.10, 0.90)
+			btn:SetBackdropBorderColor(0.28, 0.28, 0.28, 0.95)
+			btn:HookScript("OnEnter", function(self)
+				self:SetBackdropColor(0.16, 0.16, 0.16, 0.95)
+				self:SetBackdropBorderColor(1, 0.82, 0, 0.90)
+			end)
+			btn:HookScript("OnLeave", function(self)
+				self:SetBackdropColor(0.10, 0.10, 0.10, 0.90)
+				self:SetBackdropBorderColor(0.28, 0.28, 0.28, 0.95)
+			end)
+		end
+
+		local function SkinGuildLogButtons(parent, depth)
+			if not parent or (depth or 0) > 4 or not parent.GetNumChildren then return end
+			for i = 1, parent:GetNumChildren() do
+				local child = select(i, parent:GetChildren())
+				if child and child.GetObjectType then
+					local ot = child:GetObjectType()
+					if ot == "Slider" then
+						-- Never touch scrollbar up/down buttons
+					elseif ot == "Button" or ot == "CheckButton" then
+						local w, h = child:GetWidth() or 0, child:GetHeight() or 0
+						local isCloseX = (w >= 26 and w <= 36 and h >= 26 and h <= 36)
+						if not child._primeBtnSkinned then
+							if isCloseX then
+								S:HandleCloseButton(child)
+								child._primeBtnSkinned = true
+							else
+								SkinLogBtnClean(child)
+							end
+						end
+					elseif child.GetNumChildren and child:GetNumChildren() > 0 then
+						SkinGuildLogButtons(child, (depth or 0) + 1)
+					end
+				end
+			end
+		end
+
+		local function ScanExternalLogTabs()
+			-- Also catch "События" / "Журнал опыта" if parented to GuildFrame or UIParent
+			for _, host in ipairs({ _G.GuildFrame, UIParent }) do
+				if host and host.GetNumChildren then
+					for i = 1, host:GetNumChildren() do
+						local c = select(i, host:GetChildren())
+						if c and c.GetObjectType and not c._primeBtnSkinned then
+							local ot = c:GetObjectType()
+							if ot == "Button" or ot == "CheckButton" then
+								local txt = c.GetText and c:GetText() or ""
+								if txt == "События" or txt == "Журнал опыта" then
+									SkinLogBtnClean(c)
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		SkinGuildLogButtons(GuildLogFrame, 0)
+		ScanExternalLogTabs()
+		local lastLogChildren = -1
+		GuildLogFrame:HookScript("OnShow", function(self)
+			lastLogChildren = -1
+			SkinGuildLogButtons(self, 0)
+			ScanExternalLogTabs()
+		end)
+		-- Client creates "События" / "Журнал опыта" lazily after server reply;
+		-- watching GetNumChildren() catches them on the exact frame they appear (zero-flash, O(1)).
+		GuildLogFrame:HookScript("OnUpdate", function(self)
+			local cnt = self:GetNumChildren()
+			if cnt ~= lastLogChildren then
+				lastLogChildren = cnt
+				SkinGuildLogButtons(self, 0)
+				ScanExternalLogTabs()
+			end
+		end)
 	end
 
 	-- 9. GuildControlPopupFrame (Sirus style + slightly wider for Russian labels)

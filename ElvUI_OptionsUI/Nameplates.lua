@@ -3530,7 +3530,7 @@ local function GetUnitSettings(unit, name)
 				order = 2,
 				type = "input",
 				width = "full",
-				name = E.NewSign..L["Create Custom Text"],
+				name = L["Create Custom Text"],
 				desc = L["This option allows you to create custom texts on NamePlates using ElvUI tags (e.g. [namecolor][name:short] [health:percent])."],
 				get = function() return "" end,
 				set = function(_, textName)

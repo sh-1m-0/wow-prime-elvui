@@ -337,6 +337,7 @@ end
 
 S:AddCallbackForAddon("PrimeAuctionHouse", "Skin_PrimeAuctionHouse", function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.auctionhouse then return end
+	if E.private.skins.prime and (E.private.skins.prime.enable == false or E.private.skins.prime.primeAuctionHouse == false) then return end
 
 	local A = _G.PrimeAH
 	if not A or not A.frame then return end
