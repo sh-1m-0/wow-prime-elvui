@@ -198,8 +198,17 @@ local function IdentifyKladboshaFrame(frame)
 	if not frame then return nil end
 	if frame == E.UIParent or frame == _G.ElvUIParent or frame == _G.WorldFrame then return nil end
 	local fname = frame.GetName and frame:GetName()
-	if type(fname) == "string" and (strfind(fname, "^Elv") or strfind(fname, "^ChatFrame")) then
-		return nil
+	if type(fname) == "string" then
+		if strfind(fname, "^Elv") or strfind(fname, "^ChatFrame") then
+			return nil
+		end
+		if fname == "PrimePetLootFrame" then
+			return "main", true
+		elseif fname == "PrimePetLootSettingsFrame" then
+			return "settings", true
+		elseif strfind(fname, "^PrimePetLoot.*Rename") then
+			return "rename", true
+		end
 	end
 
 	local w = frame.GetWidth and frame:GetWidth() or 0
@@ -210,20 +219,30 @@ local function IdentifyKladboshaFrame(frame)
 	CollectTexts(frame, texts, 0)
 	if #texts == 0 then return nil, false end
 
-	local hasExactKladbosha, hasSubTitle, hasExactSettings, hasRenameTitle, hasGiveName, hasRestoreName = false, false, false, false, false, false
+	local hasExactKladbosha, hasSubTitle, hasExactSettings, hasKladSettingsTitle, hasRenameTitle, hasGiveName, hasRestoreName = false, false, false, false, false, false, false
+	local hasTalBuffer, hasTalTeleport, hasTalCities, hasTalBack = false, false, false, false
 	for i = 1, #texts do
 		local t = texts[i]
-		if t == "Кладбоша" then hasExactKladbosha = true end
-		if t == "Спутник-сборщик добычи" or strfind(t, "Спутник-сборщик", 1, true) then hasSubTitle = true end
+		if t == "Кладбоша" or t == "Кладбошник" then hasExactKladbosha = true end
+		if t == "Спутник-сборщик добычи" or strfind(t, "Спутник-сборщик", 1, true) or strfind(t, "Тащит всё", 1, true) then hasSubTitle = true end
 		if t == "Настройки" then hasExactSettings = true end
+		if strfind(t, "Причуды Кладбоши", 1, true) or strfind(t, "Он же Кладбошник", 1, true) then hasKladSettingsTitle = true end
 		if strfind(t, "Новое имя для спутника", 1, true) then hasRenameTitle = true end
 		if t == "Дать имя" then hasGiveName = true end
 		if t == "Вернуть прежнее" then hasRestoreName = true end
+		if strfind(t, "Усиления Талориана", 1, true) or t == "Вернуть все обычные" then hasTalBuffer = true end
+		if strfind(t, "Телепорт", 1, true) or strfind(t, "Талориан", 1, true) then hasTalTeleport = true end
+		if t == "Города" then hasTalCities = true end
+		if t == "Назад" then hasTalBack = true end
 	end
 
 	if hasRenameTitle or (hasGiveName and hasRestoreName) then
 		return "rename", true
-	elseif hasExactKladbosha and hasExactSettings and not hasSubTitle then
+	elseif hasTalBuffer then
+		return "talBuffer", true
+	elseif hasTalTeleport and (hasTalCities or hasTalBack) and not hasSubTitle and fname ~= "TalorianFrame" then
+		return "talTP", true
+	elseif (hasKladSettingsTitle or (hasExactKladbosha and hasExactSettings)) and not hasSubTitle then
 		return "settings", true
 	elseif hasExactKladbosha and hasSubTitle then
 		return "main", true
@@ -240,7 +259,7 @@ local function ApplyElvFont(fs)
 		fs:FontTemplate(nil, math_max(10, math_min(15, math.floor(size + 0.5))), (flags and flags ~= "") and flags or "OUTLINE")
 	end
 	local t = fs.GetText and fs:GetText()
-	if type(t) == "string" and strfind(t, "Баланс:", 1, true) and not fs._elvBalanceShifted then
+	if type(t) == "string" and (strfind(t, "Баланс:", 1, true) or strfind(t, "Бабло:", 1, true)) and not fs._elvBalanceShifted then
 		fs._elvBalanceShifted = true
 		local p, rel, rp, x, y = fs:GetPoint(1)
 		if p and rel and rp then
@@ -659,7 +678,7 @@ local function SkinWidget(obj, root, depth, isRoot)
 					end
 
 					StripChromeTextures(obj)
-					local isHeaderBar = (w > 220 and h >= 18 and h <= 28)
+					local isHeaderBar = (w > 200 and h >= 18 and h <= 34)
 					if isHeaderBar then
 						obj._elvBaseBg = { 0.12, 0.12, 0.12, 0.88 }
 						ApplyFlatBackdrop(obj, 0.12, 0.12, 0.12, 0.88, br, bg, bb, 0.95)
@@ -681,6 +700,13 @@ local function SkinWidget(obj, root, depth, isRoot)
 				else
 					obj._elvKladSkinned = true
 					StripChromeTextures(obj)
+					local bd = obj.GetBackdrop and obj:GetBackdrop()
+					if bd and (bd.edgeFile or bd.bgFile) then
+						obj._elvBaseBg = COL_CARD_BG
+						ApplyFlatBackdrop(obj, COL_CARD_BG[1], COL_CARD_BG[2], COL_CARD_BG[3], COL_CARD_BG[4], br, bg, bb, 0.95)
+						LockElvBackdropColors(obj, COL_CARD_BG[1], COL_CARD_BG[2], COL_CARD_BG[3], COL_CARD_BG[4], false)
+						HookElvHover(obj, false)
+					end
 				end
 			end
 		elseif otype == "StatusBar" then
@@ -688,14 +714,32 @@ local function SkinWidget(obj, root, depth, isRoot)
 			StripChromeTextures(obj)
 			obj:SetStatusBarTexture(E.media.normTex)
 			ApplyFlatBackdrop(obj, 0.05, 0.05, 0.05, 0.92, br, bg, bb, 1)
-		elseif otype == "Frame" then
+			elseif otype == "Frame" then
 			obj._elvKladSkinned = true
 			local w = obj.GetWidth and obj:GetWidth() or 0
 			local h = obj.GetHeight and obj:GetHeight() or 0
 			local bd = obj.GetBackdrop and obj:GetBackdrop()
+			local hasAtlasHeader = (w >= 160 and h >= 18 and h <= 34)
+			if hasAtlasHeader then
+				hasAtlasHeader = false
+				local nr = obj.GetNumRegions and obj:GetNumRegions() or 0
+				for rIdx = 1, nr do
+					local r = select(rIdx, obj:GetRegions())
+					if r and r.GetObjectType and r:GetObjectType() == "Texture" then
+						local p = r.GetTexture and r:GetTexture()
+						if type(p) == "string" and strfind(strlower(p), "atlastexture", 1, true) then
+							hasAtlasHeader = true
+							break
+						end
+					end
+				end
+			end
 			StripChromeTextures(obj)
+			if hasAtlasHeader then
+				ApplyFlatBackdrop(obj, 0.12, 0.12, 0.12, 0.88, br, bg, bb, 0.95)
+				AddSectionGoldLine(obj)
 			-- Не накладываем непрозрачный фон поверх квадратных слотов иконок предметов (20..36px)
-			if bd and (bd.edgeFile or bd.bgFile) then
+			elseif bd and (bd.edgeFile or bd.bgFile) then
 				local alpha = 0.72
 				if obj.GetBackdropColor then
 					local _, _, _, a = obj:GetBackdropColor()
@@ -736,9 +780,17 @@ local function SkinWidget(obj, root, depth, isRoot)
 	end
 end
 
-local skinnedMain, skinnedSettings, skinnedRename
+local skinnedMain, skinnedSettings, skinnedRename, skinnedTalBuffer, skinnedTalTP
 local checkedNonKlad = setmetatable({}, { __mode = "k" })
 local hookedPending = setmetatable({}, { __mode = "k" })
+
+local function AllSkinned()
+	return skinnedMain ~= nil and skinnedSettings ~= nil and skinnedRename ~= nil and skinnedTalBuffer ~= nil and skinnedTalTP ~= nil
+end
+
+local function IsAlreadySkinned(f)
+	return f == skinnedMain or f == skinnedSettings or f == skinnedRename or f == skinnedTalBuffer or f == skinnedTalTP
+end
 
 local function SkinKladboshaFrame(frame, kind)
 	if not frame then return end
@@ -755,6 +807,10 @@ local function SkinKladboshaFrame(frame, kind)
 		skinnedMain = frame
 	elseif kind == "settings" then
 		skinnedSettings = frame
+	elseif kind == "talBuffer" then
+		skinnedTalBuffer = frame
+	elseif kind == "talTP" then
+		skinnedTalTP = frame
 	elseif kind == "rename" then
 		skinnedRename = frame
 		if frame.GetNumChildren then
@@ -782,7 +838,7 @@ local function SkinKladboshaFrame(frame, kind)
 end
 
 local function InspectCandidate(f)
-	if not f or checkedNonKlad[f] or f == skinnedMain or f == skinnedSettings or f == skinnedRename then
+	if not f or checkedNonKlad[f] or IsAlreadySkinned(f) then
 		return
 	end
 	if f == E.UIParent or f == _G.ElvUIParent or f == _G.WorldFrame then
@@ -804,7 +860,7 @@ local function InspectCandidate(f)
 		-- Фрейм ещё пуст/скрыт: вешаем синхронный OnShow, чтобы заскинить ДО первого кадра отрисовки
 		hookedPending[f] = true
 		f:HookScript("OnShow", function(self)
-			if checkedNonKlad[self] or self == skinnedMain or self == skinnedSettings or self == skinnedRename then return end
+			if checkedNonKlad[self] or IsAlreadySkinned(self) then return end
 			local k, ht = IdentifyKladboshaFrame(self)
 			if k then
 				SkinKladboshaFrame(self, k)
@@ -821,7 +877,13 @@ S:AddCallback("PrimeKladbosha", function()
 
 	local lastCount = 0
 	local function scanChildren(fullScan)
-		if skinnedMain and skinnedSettings and skinnedRename then return true end
+		if not skinnedMain and _G.PrimePetLootFrame then
+			SkinKladboshaFrame(_G.PrimePetLootFrame, "main")
+		end
+		if not skinnedSettings and _G.PrimePetLootSettingsFrame then
+			SkinKladboshaFrame(_G.PrimePetLootSettingsFrame, "settings")
+		end
+		if AllSkinned() then return true end
 		local nc = UIParent:GetNumChildren()
 		if not fullScan and nc == lastCount then return false end
 		local startIdx = fullScan and 1 or (lastCount + 1)
@@ -829,7 +891,7 @@ S:AddCallback("PrimeKladbosha", function()
 		for i = startIdx, nc do
 			InspectCandidate(select(i, UIParent:GetChildren()))
 		end
-		return skinnedMain ~= nil and skinnedSettings ~= nil and skinnedRename ~= nil
+		return AllSkinned()
 	end
 
 	-- Первичный проход по уже созданным фреймам (включая скрытые)
@@ -837,7 +899,7 @@ S:AddCallback("PrimeKladbosha", function()
 
 	local watcher = CreateFrame("Frame")
 	watcher:SetScript("OnUpdate", function(self)
-		if skinnedMain and skinnedSettings and skinnedRename then
+		if AllSkinned() then
 			self:SetScript("OnUpdate", nil)
 			return
 		end

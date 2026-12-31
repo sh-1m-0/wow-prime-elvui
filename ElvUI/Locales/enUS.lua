@@ -545,3 +545,5 @@ L["Displays raw movement speed in yards per second"] = true
 L["Displays raw movement speed percentage (only while moving)"] = true
 L["Displays raw speed in yards per second (only while moving)"] = true
 L["Displays movement speed percentage (only while moving)"] = true
+L["Collect Statistics & Errors (WoW Prime)"] = true
+L["PRIME_TELEMETRY_DESC"] = "Helps improve the WoW Prime adaptation of ElvUI. When enabled, the addon automatically sends your ElvUI version/build date, enabled ElvUI modules/plugins, and ElvUI-related Lua error traces to the adaptation author.\n\nChat messages, inventory, and personal data are NEVER collected."

@@ -1518,7 +1518,7 @@ local function LoadPrimeSpellbook()
 					if child.SetAlpha then child:SetAlpha(saved.alpha or 1) end
 					if not inCombat and child.EnableMouse then child:EnableMouse(saved.mouse) end
 				end
-				dimmedNativeChildren[child] = nil
+				if not inCombat then dimmedNativeChildren[child] = nil end
 			end
 		end
 	end
@@ -1580,7 +1580,7 @@ local function LoadPrimeSpellbook()
 			local r = ranks[i]
 			local row = menu.rows[i]
 			if not row then
-				row = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
+				row = CreateFrame("Button", nil, menu)
 				row:SetSize(menuW - pad * 2, rowH)
 				row:RegisterForClicks("LeftButtonUp")
 				row:RegisterForDrag("LeftButton")
@@ -1615,7 +1615,7 @@ local function LoadPrimeSpellbook()
 						PickupSpell(self.rankEntry.index, self.rankEntry.book)
 					end
 				end)
-				row:SetScript("PostClick", function(self)
+				row:SetScript("OnClick", function(self)
 					if IsModifiedClick("CHATLINK") and self.rankEntry then
 						HandleSpellShiftClick(self.rankEntry, true)
 					end
@@ -1629,12 +1629,6 @@ local function LoadPrimeSpellbook()
 			row.text:SetTextColor(0.92, 0.92, 0.92)
 			row:ClearAllPoints()
 			row:SetPoint("TOPLEFT", menu, "TOPLEFT", pad, -(pad + 18 + (i - 1) * (rowH + 2)))
-			if not InCombatLockdown() then
-				local castSpec = (r.sub and r.sub ~= "") and (r.name.."("..r.sub..")") or r.name
-				row:SetAttribute("type1", "spell")
-				row:SetAttribute("spell1", castSpec)
-				row:SetAttribute("shift-type1", "")
-			end
 			row:Show()
 		end
 		for i = #ranks + 1, #menu.rows do
@@ -1644,10 +1638,16 @@ local function LoadPrimeSpellbook()
 	end
 
 	local function BuildUI()
+		if not InCombatLockdown() and (SpellBookFrame:GetFrameLevel() or 0) > 60 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
 		local root = CreateFrame("Frame", "ElvUI_PrimeSpellbook", SpellBookFrame)
 		root:SetPoint("TOPLEFT", SpellBookFrame, "TOPLEFT", 0, 0)
 		root:SetSize(NARROW_W, BOOK_H)
-		root:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 10)
+		root:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 3)
 		root:EnableMouse(true)
 		root:EnableMouseWheel(true)
 		root:Hide()
@@ -1695,10 +1695,10 @@ local function LoadPrimeSpellbook()
 		S:HandleCloseButton(closeBtn, root)
 		closeBtn:SetScript("OnClick", function()
 			if InCombatLockdown() then
-				UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-				return
+				SpellBookFrame:Hide()
+			else
+				HideUIPanel(SpellBookFrame)
 			end
-			HideUIPanel(SpellBookFrame)
 		end)
 
 		local modeBtn = CreateFrame("Button", nil, root, "UIPanelButtonTemplate")
@@ -1708,10 +1708,6 @@ local function LoadPrimeSpellbook()
 		local modeFS = modeBtn:GetFontString()
 		if modeFS and modeFS.FontTemplate then modeFS:FontTemplate(nil, 10) end
 		modeBtn:SetScript("OnClick", function()
-			if InCombatLockdown() then
-				UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-				return
-			end
 			local cfg = GetDB()
 			cfg.wide = not cfg.wide
 			state.pages[state.cat] = 1
@@ -1749,10 +1745,6 @@ local function LoadPrimeSpellbook()
 			tab.activeBar = activeBar
 			tab.catId = catId
 			tab:SetScript("OnClick", function()
-				if InCombatLockdown() then
-					UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-					return
-				end
 				PlaySound("igCharacterInfoTab")
 				CloseRankFlyout()
 				state.cat = catId
@@ -1825,10 +1817,6 @@ local function LoadPrimeSpellbook()
 				end
 			end)
 			btn:SetScript("OnClick", function(self)
-				if InCombatLockdown() then
-					UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-					return
-				end
 				PlaySound("igCharacterInfoTab")
 				CloseRankFlyout()
 				if self.isAll then
@@ -1854,7 +1842,8 @@ local function LoadPrimeSpellbook()
 		local filterMenu = CreateFrame("Frame", nil, root)
 		filterMenu:SetSize(252, 92)
 		filterMenu:SetPoint("TOPRIGHT", filterBtn, "BOTTOMRIGHT", 0, -4)
-		filterMenu:SetFrameLevel(root:GetFrameLevel() + 45)
+		filterMenu:SetFrameStrata("DIALOG")
+		filterMenu:SetFrameLevel(10)
 		filterMenu:SetTemplate("Transparent")
 		filterMenu:SetBackdropColor(0.06, 0.06, 0.06, 0.97)
 		filterMenu:EnableMouse(true)
@@ -1871,11 +1860,6 @@ local function LoadPrimeSpellbook()
 			txt:SetPoint("LEFT", cb, "RIGHT", 6, 0)
 			txt:SetText(label)
 			cb:SetScript("OnClick", function(self)
-				if InCombatLockdown() then
-					self:SetChecked(getter())
-					UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-					return
-				end
 				setter(self:GetChecked() and true or false)
 				state.pages[state.cat] = 1
 				UpdateView()
@@ -1945,9 +1929,7 @@ local function LoadPrimeSpellbook()
 				state.query = FoldCase(raw)
 			end
 			state.pages[state.cat] = 1
-			if not InCombatLockdown() then
-				UpdateView()
-			end
+			UpdateView()
 		end)
 		searchBox:SetScript("OnEscapePressed", function(self)
 			if (self:GetText() or "") ~= "" then
@@ -1986,7 +1968,7 @@ local function LoadPrimeSpellbook()
 
 		local cards = {}
 		for i = 1, MAX_CARDS do
-			local card = CreateFrame("Button", "ElvUI_PrimeSpellCard"..i, root, "SecureActionButtonTemplate")
+			local card = CreateFrame("Button", "ElvUI_PrimeSpellCard"..i, root)
 			card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			card:RegisterForDrag("LeftButton")
 			card:SetTemplate("Default")
@@ -2053,6 +2035,9 @@ local function LoadPrimeSpellbook()
 			card.rankBtn = rankBtn
 
 			card:SetScript("OnEnter", function(self)
+				if self._elvSecCard and not InCombatLockdown() and self._elvSecCard:IsShown() and self._elvSecCard:GetFrameLevel() <= self:GetFrameLevel() then
+					if ui and ui.syncSecureLevels then ui.syncSecureLevels() end
+				end
 				self:SetBackdropColor(0.16, 0.16, 0.16, 0.88)
 				self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
 				if self.entry then
@@ -2078,7 +2063,7 @@ local function LoadPrimeSpellbook()
 					PickupSpell(self.entry.index, self.entry.book)
 				end
 			end)
-			card:SetScript("PostClick", function(self)
+			card:SetScript("OnClick", function(self)
 				if IsModifiedClick("CHATLINK") and self.entry then
 					HandleSpellShiftClick(self.entry, false)
 				end
@@ -2100,7 +2085,6 @@ local function LoadPrimeSpellbook()
 		S:HandleButton(showPassivesBtn)
 		showPassivesBtn:Hide()
 		showPassivesBtn:SetScript("OnClick", function()
-			if InCombatLockdown() then return end
 			GetDB().hidePassives = false
 			UpdateView()
 		end)
@@ -2134,10 +2118,6 @@ local function LoadPrimeSpellbook()
 		hintText:SetText(tr("Колёсико — листать  ·  Shift + ЛКМ — ссылка", "Wheel to flip  ·  Shift-click to link"))
 
 		local function TurnPage(delta)
-			if InCombatLockdown() then
-				UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-				return
-			end
 			local model = state.models[state.cat]
 			local total = (model and #model.spreads) or 1
 			local cur = state.pages[state.cat] or 1
@@ -2159,10 +2139,12 @@ local function LoadPrimeSpellbook()
 			CloseRankFlyout()
 			filterMenu:Hide()
 			if searchBox:HasFocus() then searchBox:ClearFocus() end
+			if ui and ui.scheduleLevelSync then ui.scheduleLevelSync() end
 		end)
 
 		local rankMenu = CreateFrame("Frame", nil, root)
-		rankMenu:SetFrameLevel(root:GetFrameLevel() + 50)
+		rankMenu:SetFrameStrata("DIALOG")
+		rankMenu:SetFrameLevel(10)
 		rankMenu:SetTemplate("Transparent")
 		rankMenu:SetBackdropColor(0.06, 0.06, 0.06, 0.97)
 		rankMenu:EnableMouse(true)
@@ -2192,7 +2174,91 @@ local function LoadPrimeSpellbook()
 			nextBtn = nextBtn,
 			pageText = pageText,
 			rankMenu = rankMenu,
+			turnPage = TurnPage,
 		}
+	end
+
+	-- Separate out-of-combat secure click overlay hosted on UIParent so SpellBookFrame & ui.root
+	-- NEVER become protected. RegisterStateDriver auto-hides it on [combat] in Blizzard secure code!
+	local secureHost, secureCards
+	local function EnsureSecureOverlay()
+		if secureHost or InCombatLockdown() or not ui then return end
+		secureHost = CreateFrame("Frame", "ElvUI_PrimeSpellbookSecure", UIParent)
+		secureHost:SetAllPoints(UIParent)
+		if RegisterStateDriver then
+			RegisterStateDriver(secureHost, "visibility", "[combat] hide; show")
+		end
+		secureCards = {}
+		for i = 1, MAX_CARDS do
+			local card = ui.cards[i]
+			local sc = CreateFrame("Button", "ElvUI_PrimeSpellSecure"..i, secureHost, "SecureActionButtonTemplate")
+			sc:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+			sc:RegisterForDrag("LeftButton")
+			sc:EnableMouseWheel(true)
+			sc:Hide()
+			sc.visualCard = card
+			sc:SetScript("OnEnter", function(self)
+				local c = self.visualCard
+				if c and c:GetScript("OnEnter") then c:GetScript("OnEnter")(c) end
+			end)
+			sc:SetScript("OnLeave", function(self)
+				local c = self.visualCard
+				if c and c:GetScript("OnLeave") then c:GetScript("OnLeave")(c) end
+			end)
+			sc:SetScript("OnDragStart", function(self)
+				local c = self.visualCard
+				if c and c:GetScript("OnDragStart") then c:GetScript("OnDragStart")(c) end
+			end)
+			sc:SetScript("PostClick", function(self)
+				local c = self.visualCard
+				if c and IsModifiedClick("CHATLINK") and c.entry then
+					HandleSpellShiftClick(c.entry, false)
+				end
+			end)
+			sc:SetScript("OnMouseWheel", function(_, delta)
+				if ui and ui.turnPage then ui.turnPage(delta > 0 and -1 or 1) end
+			end)
+			card._elvSecCard = sc
+			secureCards[i] = sc
+		end
+	end
+
+	local function SyncSecureLevels()
+		if not secureCards or InCombatLockdown() then return end
+		local showHost = ui and ui.root and ui.root:IsVisible()
+		for i = 1, MAX_CARDS do
+			local sc = secureCards[i]
+			local card = ui and ui.cards[i]
+			if sc then
+				if showHost and card and card:IsVisible() and card.entry then
+					sc:SetFrameStrata(ui.root:GetFrameStrata())
+					sc:SetFrameLevel(card:GetFrameLevel() + 2)
+					if not sc:IsShown() then sc:Show() end
+				elseif sc:IsShown() then
+					sc:Hide()
+				end
+			end
+		end
+	end
+
+	local spellLevelSyncer = CreateFrame("Frame")
+	spellLevelSyncer:Hide()
+	spellLevelSyncer:SetScript("OnUpdate", function(self)
+		self:Hide()
+		SyncSecureLevels()
+	end)
+
+	local function ScheduleSpellLevelSync()
+		if not InCombatLockdown() then
+			spellLevelSyncer:Show()
+		end
+	end
+
+	local function HideSecureOverlay()
+		if not secureCards or InCombatLockdown() then return end
+		for i = 1, MAX_CARDS do
+			if secureCards[i] then secureCards[i]:Hide() end
+		end
 	end
 
 	local function RefreshCooldowns()
@@ -2220,13 +2286,7 @@ local function LoadPrimeSpellbook()
 
 	local function DeactivatePrimeSpellbook()
 		if not ui then return end
-		if InCombatLockdown() then
-			-- Never Hide/Move protected SecureActionButton parents during combat!
-			-- Safely dim our overlay; PLAYER_REGEN_ENABLED will reconcile cleanly.
-			ui.root:SetAlpha(0)
-			if ui.filterMenu then ui.filterMenu:SetAlpha(0) end
-			return
-		end
+		HideSecureOverlay()
 		CloseRankFlyout()
 		ui.filterMenu:Hide()
 		ui.root:Hide()
@@ -2247,6 +2307,7 @@ local function LoadPrimeSpellbook()
 
 	UpdateView = function()
 		if not SpellBookFrame or not SpellBookFrame:IsShown() then
+			HideSecureOverlay()
 			return
 		end
 		if not ShouldShowPrimeSpellbook() then
@@ -2254,18 +2315,16 @@ local function LoadPrimeSpellbook()
 			return
 		end
 
-		if InCombatLockdown() then
-			-- Never create SecureActionButtonTemplate frames or Show/Hide them in combat!
-			-- If ui was already built & shown before combat, keep it visible and hide native alpha cleanly.
-			if ui then
-				SetNativeSpellWidgetsHidden(true)
-				ui.root:SetAlpha(1)
-				if ui.filterMenu then ui.filterMenu:SetAlpha(1) end
-				RefreshCooldowns()
-			end
-			return
-		end
 		if not ui then BuildUI() end
+		if not InCombatLockdown() and (SpellBookFrame:GetFrameLevel() or 0) > 70 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
+		ui.syncSecureLevels = SyncSecureLevels
+		ui.scheduleLevelSync = ScheduleSpellLevelSync
+		EnsureSecureOverlay()
 
 		local cfg = GetDB()
 		local wide = IsWideEffective()
@@ -2284,6 +2343,9 @@ local function LoadPrimeSpellbook()
 		ui.root:EnableMouse(true)
 		ui.root:SetSize(winW, BOOK_H)
 		ui.root:Show()
+		if S.SetUIPanelWindowInfo and not InCombatLockdown() then
+			S:SetUIPanelWindowInfo(SpellBookFrame, "width", winW, 0, true)
+		end
 		if SpellBookFrame.backdrop then
 			SpellBookFrame.backdrop:ClearAllPoints()
 			SpellBookFrame.backdrop:SetAllPoints(ui.root)
@@ -2510,36 +2572,49 @@ local function LoadPrimeSpellbook()
 					card.rankBtn:Hide()
 				end
 
-				if e.passive then
-					card:SetAttribute("type1", "")
-					card:SetAttribute("spell1", nil)
-					card:SetAttribute("type2", "")
-					card:SetAttribute("macrotext2", nil)
-				else
-					card:SetAttribute("type1", "spell")
-					local castSpec
-					if e.book == "pet" then
-						castSpec = e.name
-					elseif allRanks and e.sub and e.sub ~= "" and IsRankText(e.sub) then
-						castSpec = e.name.."("..e.sub..")"
-					else
-						castSpec = e.name
-					end
-					card:SetAttribute("spell1", castSpec)
-					if e.book == "pet" and e.autocastable then
-						card:SetAttribute("type2", "macro")
-						card:SetAttribute("macrotext2", (SLASH_PET_AUTOCASTTOGGLE1 or "/petautocasttoggle").." "..e.name)
-					else
-						card:SetAttribute("type2", "")
-						card:SetAttribute("macrotext2", nil)
+				card:Show()
+
+				if secureCards and not InCombatLockdown() then
+					local sc = secureCards[i]
+					if sc then
+						sc:SetFrameStrata(ui.root:GetFrameStrata())
+						sc:SetFrameLevel(card:GetFrameLevel() + 2)
+						sc:ClearAllPoints()
+						sc:SetAllPoints(card)
+						if e.passive then
+							sc:SetAttribute("type1", "")
+							sc:SetAttribute("spell1", nil)
+							sc:SetAttribute("type2", "")
+							sc:SetAttribute("macrotext2", nil)
+						else
+							sc:SetAttribute("type1", "spell")
+							local castSpec
+							if e.book == "pet" then
+								castSpec = e.name
+							elseif allRanks and e.sub and e.sub ~= "" and IsRankText(e.sub) then
+								castSpec = e.name.."("..e.sub..")"
+							else
+								castSpec = e.name
+							end
+							sc:SetAttribute("spell1", castSpec)
+							if e.book == "pet" and e.autocastable then
+								sc:SetAttribute("type2", "macro")
+								sc:SetAttribute("macrotext2", (SLASH_PET_AUTOCASTTOGGLE1 or "/petautocasttoggle").." "..e.name)
+							else
+								sc:SetAttribute("type2", "")
+								sc:SetAttribute("macrotext2", nil)
+							end
+						end
+						sc:SetAttribute("shift-type1", "")
+						sc:Show()
 					end
 				end
-				card:SetAttribute("shift-type1", "")
-
-				card:Show()
 			else
 				card.entry = nil
 				card:Hide()
+				if secureCards and secureCards[i] and not InCombatLockdown() then
+					secureCards[i]:Hide()
+				end
 			end
 		end
 
@@ -2579,13 +2654,11 @@ local function LoadPrimeSpellbook()
 	end
 
 	SpellBookFrame:HookScript("OnShow", ScheduleUpdate)
+	SpellBookFrame:HookScript("OnMouseDown", ScheduleSpellLevelSync)
 	SpellBookFrame:HookScript("OnHide", function()
-		-- Do NOT deactivate/hide ui.root on simple close! ui.root is a child of SpellBookFrame,
-		-- so keeping it shown prevents the old Blizzard skin from flashing when reopening in combat.
-		if not InCombatLockdown() then
-			CloseRankFlyout()
-			if ui and ui.filterMenu then ui.filterMenu:Hide() end
-		end
+		HideSecureOverlay()
+		CloseRankFlyout()
+		if ui and ui.filterMenu then ui.filterMenu:Hide() end
 	end)
 
 	if type(_G.SpellBookFrame_Update) == "function" then
@@ -2620,14 +2693,19 @@ local function LoadPrimeSpellbook()
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_ENTERING_WORLD" then
-			-- Pre-build ui outside combat so even the very first open in combat shows the styled book cleanly
 			if not ui and not InCombatLockdown() then
 				BuildUI()
-				SetNativeSpellWidgetsHidden(true)
-				ui.root:SetAlpha(1)
-				ui.root:Show()
-				state.active = true
+				EnsureSecureOverlay()
+				HideSecureOverlay()
 			end
+			return
+		end
+		if event == "PLAYER_REGEN_ENABLED" then
+			if not SpellBookFrame or not SpellBookFrame:IsShown() or not ShouldShowPrimeSpellbook() then
+				HideSecureOverlay()
+				return
+			end
+			ScheduleUpdate()
 			return
 		end
 		if not SpellBookFrame or not SpellBookFrame:IsShown() then return end

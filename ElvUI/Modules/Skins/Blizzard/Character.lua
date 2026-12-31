@@ -60,6 +60,12 @@ local function LoadSkin()
 	if S.HandlePortraitFrame and _G.CharacterFrame then
 		S:HandlePortraitFrame(_G.CharacterFrame)
 	end
+	if _G.CharacterFrame then
+		if _G.CharacterFrame.SetToplevel then _G.CharacterFrame:SetToplevel(true) end
+		if S.SetUIPanelWindowInfo then
+			S:SetUIPanelWindowInfo(_G.CharacterFrame, "width", nil, nil, true)
+		end
+	end
 
 	if _G.CHARACTERFRAME_SUBFRAMES then
 		for i = 1, #_G.CHARACTERFRAME_SUBFRAMES do
@@ -316,7 +322,7 @@ local function LoadSkin()
 					icon:SetTexCoord(unpack(E.TexCoords))
 				end
 				if slotFrame.SetFrameLevel then
-					slotFrame:SetFrameLevel((_G.PaperDollFrame:GetFrameLevel() or 1) + 10)
+					slotFrame:SetFrameLevel((_G.PaperDollFrame:GetFrameLevel() or 1) + 1)
                     if slotFrame.backdrop then
                         slotFrame.backdrop:SetFrameLevel(math_max((slotFrame:GetFrameLevel() or 1) - 1, 0))
                     end
@@ -349,7 +355,7 @@ local function LoadSkin()
 			local tab = _G["PaperDollFrameTab"..i]
 			if not tab then break end
 			SafeHandleTab(tab)
-            tab:SetFrameLevel((_G.CharacterFrame:GetFrameLevel() or 1) + 20)
+            tab:SetFrameLevel((_G.CharacterFrame:GetFrameLevel() or 1) + 4)
             if tab.backdrop then
                 tab.backdrop:SetFrameLevel(tab:GetFrameLevel() - 1)
             end

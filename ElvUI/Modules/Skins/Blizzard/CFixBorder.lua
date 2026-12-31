@@ -39,7 +39,7 @@ local function EnsureBorder(btn)
 
   local f = CreateFrame("Frame", nil, btn)
   f:SetAllPoints(btn)
-  f:SetFrameLevel(lvl + 5)
+  f:SetFrameLevel(lvl + 1)
 
   local tTop    = f:CreateTexture(nil, "OVERLAY")
   local tBottom = f:CreateTexture(nil, "OVERLAY")

@@ -247,9 +247,10 @@ do
 				end
 			end
 			if PlayerTalentFrame.GetNumChildren then
+				local primeGlyphRoot = _G.PrimeGlyphClassicEscape and _G.PrimeGlyphClassicEscape.GetParent and _G.PrimeGlyphClassicEscape:GetParent()
 				for i = 1, PlayerTalentFrame:GetNumChildren() do
 					local c = select(i, PlayerTalentFrame:GetChildren())
-					if c and c ~= book and c ~= _G.GlyphFrame and c.SetAlpha then
+					if c and c ~= book and c ~= _G.GlyphFrame and c ~= primeGlyphRoot and c.SetAlpha then
 						c:SetAlpha(targetAlpha)
 					end
 				end
@@ -261,6 +262,24 @@ do
 		end
 
 		local function restoreGlyphs()
+			if GlyphFrame then GlyphFrame:SetAlpha(1) end
+			if GlyphFrameTitleText then GlyphFrameTitleText:SetAlpha(1) end
+			if book and book._elvGlyphSummary then book._elvGlyphSummary:Hide() end
+			if book and book._elvGlyphCombatPlaceholder then book._elvGlyphCombatPlaceholder:Hide() end
+			local esc = _G.PrimeGlyphClassicEscape
+			local pgRoot = esc and esc.GetParent and esc:GetParent()
+			if pgRoot then
+				if pgRoot._elvPaneCombatOverlay then pgRoot._elvPaneCombatOverlay:Hide() end
+				if pgRoot:IsShown() and PanelTemplates_GetSelectedTab and PanelTemplates_GetSelectedTab(PlayerTalentFrame) ~= 4 then
+					pgRoot:Hide()
+				end
+			end
+			if book and book.shade then
+				book.shade:Hide()
+				book.shade:ClearAllPoints()
+				book.shade:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -58)
+				book.shade:SetSize(W - 24, CH)
+			end
 			local h = book and book.glyphHome
 			if not h then return end
 			book.glyphHome = nil
@@ -395,7 +414,19 @@ do
 
 		local function onNodeClick(btn, mouseButton)
 			local e = btn.entry
-			if not e or not book or not book:IsVisible() or PlayerTalentFrame.pet or PlayerTalentFrame.inspect or btn.group ~= PlayerTalentFrame.talentGroup then
+			if not e or not book or not book:IsVisible() or PlayerTalentFrame.pet or PlayerTalentFrame.inspect then
+				return
+			end
+			if IsModifiedClick("CHATLINK") then
+				if GetTalentLink and ChatEdit_InsertLink then
+					local link = GetTalentLink(btn.tree, e.id, false, false, btn.group or PlayerTalentFrame.talentGroup)
+					if link then
+						ChatEdit_InsertLink(link)
+					end
+				end
+				return
+			end
+			if btn.group ~= PlayerTalentFrame.talentGroup then
 				return
 			end
 			if selectedTab() ~= btn.tree then
@@ -422,7 +453,7 @@ do
 			colFrame.nodes[index] = b
 			b.tree = colFrame.tree
 			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-			b:SetFrameLevel(colFrame:GetFrameLevel() + 4)
+			b:SetFrameLevel(colFrame:GetFrameLevel() + 2)
 
 			b.rim = b:CreateTexture(nil, "BACKGROUND")
 			b.rim:SetAllPoints(b)
@@ -448,7 +479,7 @@ do
 			b.badge = CreateFrame("Frame", nil, b)
 			b.badge:SetSize(14, 13)
 			b.badge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
-			b.badge:SetFrameLevel(b:GetFrameLevel() + 3)
+			b.badge:SetFrameLevel(b:GetFrameLevel() + 1)
 
 			local badgeBg = b.badge:CreateTexture(nil, "BACKGROUND")
 			badgeBg:SetAllPoints(b.badge)
@@ -556,7 +587,7 @@ do
 			local cap = CreateFrame("Frame", nil, p)
 			cap:SetPoint("TOPLEFT", 1, -1)
 			cap:SetSize(COL - 2, 33)
-			cap:SetFrameLevel(p:GetFrameLevel() + 5)
+			cap:SetFrameLevel(p:GetFrameLevel() + 3)
 
 			local capBg = cap:CreateTexture(nil, "BACKGROUND")
 			capBg:SetAllPoints(cap)
@@ -743,37 +774,24 @@ do
 		end
 
 		local function buildWideBook()
+			if not InCombatLockdown() and (PlayerTalentFrame:GetFrameLevel() or 0) > 60 then
+				PlayerTalentFrame:SetFrameLevel(10)
+				if PlayerTalentFrame.backdrop then
+					PlayerTalentFrame.backdrop:SetFrameLevel(9)
+				end
+			end
 			book = CreateFrame("Frame", "ElvUI_WideTalentFrame", PlayerTalentFrame)
 			book:SetSize(W, HGT)
 			book:SetPoint("TOPLEFT", PlayerTalentFrame, "TOPLEFT", 11, -12)
 			book:SetFrameStrata(PlayerTalentFrame:GetFrameStrata() or "MEDIUM")
-			book:SetFrameLevel(PlayerTalentFrame:GetFrameLevel() + 25)
+			book:SetFrameLevel(PlayerTalentFrame:GetFrameLevel() + 3)
 			book:EnableMouse(true)
 			book:SetClampedToScreen(true)
 			book:SetTemplate("Transparent")
 			book:SetBackdropColor(0.05, 0.05, 0.05, 0.96)
 			book:Hide()
 
-			-- Поддержка Alt + ЛКМ / ПКМ перемещения (двигаем родительский PlayerTalentFrame)
-			book:HookScript("OnMouseDown", function(_, btn)
-				if E.db and E.db.general and E.db.general.moveBlizzFrames and IsAltKeyDown() and not InCombatLockdown() then
-					if btn == "LeftButton" then
-						PlayerTalentFrame:SetMovable(true)
-						PlayerTalentFrame:SetClampedToScreen(true)
-						PlayerTalentFrame:StartMoving()
-					elseif btn == "RightButton" then
-						PlayerTalentFrame:StopMovingOrSizing()
-						if _G.UpdateUIPanelPositions then
-							_G.UpdateUIPanelPositions(PlayerTalentFrame)
-						end
-					end
-				end
-			end)
-			book:HookScript("OnMouseUp", function()
-				if not InCombatLockdown() and PlayerTalentFrame then
-					PlayerTalentFrame:StopMovingOrSizing()
-				end
-			end)
+			-- Перетаскивание Alt + ЛКМ / сброс Alt + ПКМ обрабатывается централизованно в MoveFrames.lua
 
 			book.title = book:CreateFontString(nil, "OVERLAY")
 			book.title:FontTemplate(nil, 13, "OUTLINE")
@@ -968,7 +986,7 @@ do
 			local petPanel = CreateFrame("Frame", nil, book)
 			petPanel:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -58)
 			petPanel:SetSize(W - 24, CH)
-			petPanel:SetFrameLevel(book:GetFrameLevel() + 12)
+			petPanel:SetFrameLevel(book:GetFrameLevel() + 5)
 			petPanel:Hide()
 			book.petPanel = petPanel
 
@@ -1084,7 +1102,7 @@ do
 			local ptCap = CreateFrame("Frame", nil, petTree)
 			ptCap:SetPoint("TOPLEFT", 1, -1)
 			ptCap:SetSize(rightW - 2, 35)
-			ptCap:SetFrameLevel(petTree:GetFrameLevel() + 5)
+			ptCap:SetFrameLevel(petTree:GetFrameLevel() + 3)
 			local ptCapBg = ptCap:CreateTexture(nil, "BACKGROUND")
 			ptCapBg:SetAllPoints(ptCap)
 			ptCapBg:SetTexture(blankTex)
@@ -1149,7 +1167,7 @@ do
 			book.shade = CreateFrame("Frame", nil, book)
 			book.shade:SetPoint("TOPLEFT", book, "TOPLEFT", 12, -58)
 			book.shade:SetSize(W - 24, CH)
-			book.shade:SetFrameLevel(book:GetFrameLevel() + 20)
+			book.shade:SetFrameLevel(book:GetFrameLevel() + 6)
 			book.shade:SetTemplate("Default")
 			book.shade:SetBackdropColor(0.04, 0.04, 0.04, 0.96)
 			book.shade:EnableMouse(true)
@@ -1303,6 +1321,15 @@ do
 				b:SetScript("OnClick", function(self, mouseButton)
 					if not self.entry then return end
 					local g = self.group or GetActiveTalentGroup(false, true) or 1
+					if IsModifiedClick("CHATLINK") then
+						if GetTalentLink and ChatEdit_InsertLink then
+							local link = GetTalentLink(1, self.entry.id, false, true, g)
+							if link then
+								ChatEdit_InsertLink(link)
+							end
+						end
+						return
+					end
 					if mouseButton == "RightButton" then
 						if AddPreviewTalentPoints then
 							AddPreviewTalentPoints(1, self.entry.id, -1, true, g)
@@ -1395,6 +1422,45 @@ do
 
 		local function showGlyphsInBook()
 			if not (GlyphFrame and GlyphFrame:IsShown()) then return false end
+
+			-- If WoW Prime's new Glyph Collection (PrimeUI_Core) is active (or already built when entering combat),
+			-- keep its exact wheel + collection layout inside book.shade and lock only the right pane in combat!
+			local pg = _G.PrimeUICore and _G.PrimeUICore.Glyphs
+			local pgBuilt = _G.PrimeGlyphClassicEscape and _G.PrimeGlyphClassicEscape.GetParent and _G.PrimeGlyphClassicEscape:GetParent()
+			if pg and type(pg.Eligible) == "function" and pg.Eligible() and type(pg.Standalone) == "function" and pg.Standalone()
+				and (not InCombatLockdown() or pgBuilt)
+			then
+				restoreGlyphs()
+				for i = 1, #book.columns do book.columns[i]:Hide() end
+				hidePetPanel()
+				book.shade:Show()
+				book.learn:Hide()
+				book.reset:Hide()
+				if book.linkBtn then book.linkBtn:Hide() end
+				if book.copyBtn then book.copyBtn:Hide() end
+				syncBottomTabs("glyphs")
+				local group = PlayerTalentFrame.talentGroup or 1
+				local groupLabel = (GetNumTalentGroups and GetNumTalentGroups(false, false) > 1)
+					and ((group == 1 and tr("Первый набор символов", "Primary Glyphs") or tr("Второй набор символов", "Secondary Glyphs")))
+					or (GLYPHS or tr("Символы", "Glyphs"))
+				book.title:SetText(groupLabel)
+				book.points:SetText("")
+				book.status:SetText("")
+				syncControl(book.activate)
+				syncSpecTabs()
+				setNativeHidden(true)
+				if GlyphFrame then GlyphFrame:SetAlpha(0) end
+				book:Show()
+				if _G.ElvUI_SyncPrimeGlyphLayout then
+					_G.ElvUI_SyncPrimeGlyphLayout()
+				end
+				if _G.ElvUI_ShowGlyphCombatView then
+					_G.ElvUI_ShowGlyphCombatView(book, InCombatLockdown())
+				end
+				return true
+			end
+
+			if GlyphFrame then GlyphFrame:SetAlpha(1) end
 			local target = _G.GlyphFrameElvUIHolder or GlyphFrame
 			if not book.glyphHome then
 				local home = {
@@ -1409,19 +1475,31 @@ do
 				book.glyphHome = home
 			end
 
+			local inCombat = InCombatLockdown()
+			if inCombat then
+				book.shade:ClearAllPoints()
+				book.shade:SetPoint("TOPLEFT", book, "TOPLEFT", 8, -38)
+				book.shade:SetSize(624, 372)
+				if GlyphFrameTitleText then GlyphFrameTitleText:SetAlpha(0) end
+			end
 			local targetH = math.max(1, target:GetHeight() or 332)
 			local parentScale = (target:GetParent() and target:GetParent():GetEffectiveScale()) or 1
-			local factor = math.min(1.3, 470 / targetH) * book:GetEffectiveScale() / parentScale
+			local maxH = inCombat and 310 or 470
+			local factor = math.min(1.3, maxH / targetH) * book:GetEffectiveScale() / parentScale
 			target:SetScale(factor)
 			target:SetFrameStrata(book:GetFrameStrata() or "MEDIUM")
-			target:SetFrameLevel(book.shade:GetFrameLevel() + 4)
+			target:SetFrameLevel(book.shade:GetFrameLevel() + 1)
 			target:ClearAllPoints()
-			target:SetPoint("CENTER", book.shade, "CENTER", 0, 0)
+			if inCombat then
+				target:SetPoint("LEFT", book.shade, "LEFT", 6, 0)
+			else
+				target:SetPoint("CENTER", book.shade, "CENTER", 0, 0)
+			end
 
 			for i = 1, 6 do
 				local gBtn = _G["GlyphFrameGlyph"..i]
 				if gBtn then
-					gBtn:SetFrameLevel(target:GetFrameLevel() + 5)
+					gBtn:SetFrameLevel(target:GetFrameLevel() + 2)
 				end
 			end
 
@@ -1430,14 +1508,23 @@ do
 			book.shade:Show()
 			book.learn:Hide()
 			book.reset:Hide()
+			if book.linkBtn then book.linkBtn:Hide() end
+			if book.copyBtn then book.copyBtn:Hide() end
 			syncBottomTabs("glyphs")
-			book.title:SetText(GLYPHS or tr("Символы", "Glyphs"))
+			local group = PlayerTalentFrame.talentGroup or 1
+			local groupLabel = (GetNumTalentGroups and GetNumTalentGroups(false, false) > 1)
+				and ((group == 1 and tr("Первый набор символов", "Primary Glyphs") or tr("Второй набор символов", "Secondary Glyphs")))
+				or (GLYPHS or tr("Символы", "Glyphs"))
+			book.title:SetText(groupLabel)
 			book.points:SetText("")
 			book.status:SetText("")
 			syncControl(book.activate)
 			syncSpecTabs()
 			setNativeHidden(true)
 			book:Show()
+			if _G.ElvUI_ShowGlyphCombatView then
+				_G.ElvUI_ShowGlyphCombatView(book, inCombat)
+			end
 			return true
 		end
 
@@ -1461,6 +1548,27 @@ do
 			end
 
 			if not book then buildWideBook() end
+			if not InCombatLockdown() and (PlayerTalentFrame:GetFrameLevel() or 0) > 70 then
+				PlayerTalentFrame:SetFrameLevel(10)
+				if PlayerTalentFrame.backdrop then
+					PlayerTalentFrame.backdrop:SetFrameLevel(9)
+				end
+			end
+			-- Always keep book & its columns strictly ordered so book's backdrop can NEVER cover columns!
+			if book and PlayerTalentFrame then
+				local bLvl = (PlayerTalentFrame:GetFrameLevel() or 1) + 3
+				if book:GetFrameLevel() ~= bLvl then
+					book:SetFrameLevel(bLvl)
+				end
+				if book.columns then
+					for i = 1, #book.columns do
+						local col = book.columns[i]
+						if col and col:GetFrameLevel() <= bLvl then
+							col:SetFrameLevel(bLvl + 1)
+						end
+					end
+				end
+			end
 
 			if PlayerTalentFrame.pet then
 				local rel = UIParent:GetEffectiveScale() / PlayerTalentFrame:GetEffectiveScale()
@@ -1638,6 +1746,8 @@ do
 		ev:RegisterEvent("GLYPH_ADDED")
 		ev:RegisterEvent("GLYPH_REMOVED")
 		ev:RegisterEvent("GLYPH_UPDATED")
+		ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+		ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 		ev:RegisterEvent("UI_SCALE_CHANGED")
 		ev:RegisterEvent("DISPLAY_SIZE_CHANGED")
 		ev:SetScript("OnEvent", schedulePaint)

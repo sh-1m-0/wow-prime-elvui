@@ -189,6 +189,7 @@ local function LoadPrimeProfessions()
 	end
 
 	local function SetNativeProfessionWidgetsHidden(hidden)
+		local inCombat = InCombatLockdown()
 		if hidden then
 			for i = 1, SpellBookFrame:GetNumChildren() do
 				local child = select(i, SpellBookFrame:GetChildren())
@@ -200,7 +201,7 @@ local function LoadPrimeProfessions()
 						}
 					end
 					if child.SetAlpha then child:SetAlpha(0) end
-					if child.EnableMouse then child:EnableMouse(false) end
+					if not inCombat and child.EnableMouse then child:EnableMouse(false) end
 				end
 			end
 			for i = 1, 12 do
@@ -226,7 +227,7 @@ local function LoadPrimeProfessions()
 									}
 								end
 								if ch.SetAlpha then ch:SetAlpha(0) end
-								if ch.EnableMouse then ch:EnableMouse(false) end
+								if not inCombat and ch.EnableMouse then ch:EnableMouse(false) end
 							end
 						end
 					else
@@ -237,7 +238,7 @@ local function LoadPrimeProfessions()
 							}
 						end
 						row:SetAlpha(0)
-						row:EnableMouse(false)
+						if not inCombat then row:EnableMouse(false) end
 					end
 				end
 			end
@@ -251,24 +252,32 @@ local function LoadPrimeProfessions()
 						}
 					end
 					slot:SetAlpha(0)
-					slot:EnableMouse(false)
+					if not inCombat then slot:EnableMouse(false) end
 				end
 			end
 			if SpellBookFrame.TitleText then SpellBookFrame.TitleText:SetAlpha(0) end
-			if SpellBookCloseButton then SpellBookCloseButton:SetAlpha(0); SpellBookCloseButton:EnableMouse(false) end
-			if SpellBookPrevPageButton then SpellBookPrevPageButton:Hide() end
-			if SpellBookNextPageButton then SpellBookNextPageButton:Hide() end
+			if SpellBookCloseButton then
+				SpellBookCloseButton:SetAlpha(0)
+				if not inCombat then SpellBookCloseButton:EnableMouse(false) end
+			end
+			if not inCombat then
+				if SpellBookPrevPageButton then SpellBookPrevPageButton:Hide() end
+				if SpellBookNextPageButton then SpellBookNextPageButton:Hide() end
+			end
 			if SpellBookPageText then SpellBookPageText:SetAlpha(0) end
 		else
 			for child, saved in pairs(dimmedChildren) do
 				if child then
 					if child.SetAlpha then child:SetAlpha(saved.alpha or 1) end
-					if child.EnableMouse then child:EnableMouse(saved.mouse) end
+					if not inCombat and child.EnableMouse then child:EnableMouse(saved.mouse) end
 				end
-				dimmedChildren[child] = nil
+				if not inCombat then dimmedChildren[child] = nil end
 			end
 			if SpellBookFrame.TitleText then SpellBookFrame.TitleText:SetAlpha(1) end
-			if SpellBookCloseButton then SpellBookCloseButton:SetAlpha(1); SpellBookCloseButton:EnableMouse(true) end
+			if SpellBookCloseButton then
+				SpellBookCloseButton:SetAlpha(1)
+				if not inCombat then SpellBookCloseButton:EnableMouse(true) end
+			end
 			if SpellBookPageText then SpellBookPageText:SetAlpha(1) end
 		end
 	end
@@ -314,7 +323,10 @@ local function LoadPrimeProfessions()
 			local main = row and row.button1 and tonumber(row.button1.data)
 			local extra = row and row.button2 and row.button2:IsShown() and tonumber(row.button2.data)
 			local native = active and main
-			local known = native or (row and row.dspOwn) or (line and line.rank > 0) or (IsSpellKnown and IsSpellKnown(p.id))
+			local primaryName = GetSpellInfo and GetSpellInfo(p.primary)
+			local knowsPrimaryByName = primaryName and GetSpellInfo(primaryName) ~= nil
+			local knowsBaseByName = p.name and GetSpellInfo and GetSpellInfo(p.name) ~= nil
+			local known = native or (row and row.dspOwn) or (line and line.rank > 0) or (IsSpellKnown and IsSpellKnown(p.id)) or knowsPrimaryByName or knowsBaseByName
 			local rankSpell = p.id
 			if p.disperse then
 				for id = 413005, 413000, -1 do
@@ -338,7 +350,7 @@ local function LoadPrimeProfessions()
 			if p.known then
 				if native and main ~= p.extra then
 					p.cast = main
-				elseif p.id ~= 8613 and IsSpellKnown and IsSpellKnown(p.primary) then
+				elseif p.id ~= 8613 and ((IsSpellKnown and IsSpellKnown(p.primary)) or knowsPrimaryByName) then
 					p.cast = p.primary
 				end
 				if p.disperse and not p.cast and IsSpellKnown and IsSpellKnown(rankSpell) then
@@ -347,11 +359,12 @@ local function LoadPrimeProfessions()
 				if native and extra and extra ~= p.cast then
 					p.second = extra
 				end
-				if p.extra and ((IsSpellKnown and IsSpellKnown(p.extra)) or (native and main == p.extra)) then
+				local extraSpellName = p.extra and GetSpellInfo and GetSpellInfo(p.extra)
+				if p.extra and ((IsSpellKnown and IsSpellKnown(p.extra)) or (extraSpellName and GetSpellInfo(extraSpellName) ~= nil) or (native and main == p.extra)) then
 					p.second = p.extra
 				end
-				if p.id == 2366 and IsSpellKnown and IsSpellKnown(2383) then p.cast = 2383 end
-				if p.id == 2575 and IsSpellKnown and IsSpellKnown(2656) then p.cast = 2656 end
+				if p.id == 2366 and ((IsSpellKnown and IsSpellKnown(2383)) or (GetSpellInfo and GetSpellInfo(GetSpellInfo(2383) or "") ~= nil)) then p.cast = 2383 end
+				if p.id == 2575 and ((IsSpellKnown and IsSpellKnown(2656)) or (GetSpellInfo and GetSpellInfo(GetSpellInfo(2656) or "") ~= nil)) then p.cast = 2656 end
 				if p.second == p.cast then p.second = nil end
 			end
 
@@ -426,17 +439,102 @@ local function LoadPrimeProfessions()
 		end
 	end
 
-	local function BindSecureSpell(btn, spellID)
+	local profSecureHost
+	local profSecureList = {}
+	local function EnsureProfSecureHost()
+		if profSecureHost or InCombatLockdown() then return profSecureHost end
+		profSecureHost = CreateFrame("Frame", "ElvUI_PrimeProfSecure", UIParent)
+		profSecureHost:SetAllPoints(UIParent)
+		if RegisterStateDriver then
+			RegisterStateDriver(profSecureHost, "visibility", "[combat] hide; show")
+		end
+		return profSecureHost
+	end
+
+	local function HideAllProfSecure()
 		if InCombatLockdown() then return end
+		for i = 1, #profSecureList do
+			profSecureList[i]:Hide()
+		end
+	end
+
+	local function SyncProfSecureLevels()
+		if InCombatLockdown() then return end
+		local showHost = ui and ui.root and ui.root:IsVisible()
+		for i = 1, #profSecureList do
+			local sc = profSecureList[i]
+			local o = sc.ownerBtn
+			if showHost and o and o:IsVisible() and o.spellName then
+				sc:SetFrameStrata(o:GetFrameStrata())
+				sc:SetFrameLevel(o:GetFrameLevel() + (o._elvSecLevelOffset or 2))
+				if not sc:IsShown() then sc:Show() end
+			elseif sc:IsShown() then
+				sc:Hide()
+			end
+		end
+	end
+
+	local profLevelSyncer = CreateFrame("Frame")
+	profLevelSyncer:Hide()
+	profLevelSyncer:SetScript("OnUpdate", function(self)
+		self:Hide()
+		SyncProfSecureLevels()
+	end)
+
+	local function ScheduleProfLevelSync()
+		if not InCombatLockdown() then
+			profLevelSyncer:Show()
+		end
+	end
+
+	local function BindSecureSpell(btn, spellID, forceShow, levelOffset)
 		local spellName = spellID and GetSpellInfo and GetSpellInfo(spellID)
 		btn.spellID = spellName and spellID or nil
 		btn.spellName = spellName
-		if spellName then
-			btn:SetAttribute("type1", "spell")
-			btn:SetAttribute("spell", spellName)
+		btn._elvSecLevelOffset = levelOffset or 2
+		if InCombatLockdown() then return end
+		local host = EnsureProfSecureHost()
+		if not host then return end
+		local sc = btn._elvSecBtn
+		if not sc then
+			sc = CreateFrame("Button", nil, host, "SecureActionButtonTemplate")
+			sc:RegisterForClicks("LeftButtonUp")
+			sc:RegisterForDrag("LeftButton")
+			sc:Hide()
+			sc.ownerBtn = btn
+			sc:SetScript("OnEnter", function(self)
+				local o = self.ownerBtn
+				if o and o:GetScript("OnEnter") then o:GetScript("OnEnter")(o) end
+			end)
+			sc:SetScript("OnLeave", function(self)
+				local o = self.ownerBtn
+				if o and o:GetScript("OnLeave") then o:GetScript("OnLeave")(o) end
+			end)
+			sc:SetScript("OnDragStart", function(self)
+				local o = self.ownerBtn
+				if o and o:GetScript("OnDragStart") then o:GetScript("OnDragStart")(o) end
+			end)
+			sc:SetScript("PostClick", function(self)
+				local o = self.ownerBtn
+				if o and o:GetScript("OnClick") then o:GetScript("OnClick")(o) end
+			end)
+			btn._elvSecBtn = sc
+			profSecureList[#profSecureList + 1] = sc
+		end
+		if spellName and (forceShow or btn:IsShown()) then
+			sc:SetFrameStrata(btn:GetFrameStrata())
+			sc:SetFrameLevel(btn:GetFrameLevel() + btn._elvSecLevelOffset)
+			sc:ClearAllPoints()
+			sc:SetAllPoints(btn)
+			sc:SetAttribute("type1", "spell")
+			sc:SetAttribute("spell", spellName)
+			sc:SetAttribute("spell1", spellName)
+			sc:Show()
 		else
-			btn:SetAttribute("type1", nil)
-			btn:SetAttribute("spell", nil)
+			sc:SetAttribute("type1", nil)
+			sc:SetAttribute("spell", nil)
+			sc:SetAttribute("spell1", nil)
+			sc:Hide()
 		end
 	end
 
@@ -469,10 +567,6 @@ local function LoadPrimeProfessions()
 	end
 
 	local function OpenGuideFor(profID, pushHistory)
-		if InCombatLockdown() then
-			UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-			return
-		end
 		if pushHistory and state.mode == "guide" and state.selectedID and state.selectedID ~= profID then
 			state.history[#state.history + 1] = state.selectedID
 		end
@@ -482,10 +576,16 @@ local function LoadPrimeProfessions()
 	end
 
 	local function BuildUI()
+		if not InCombatLockdown() and (SpellBookFrame:GetFrameLevel() or 0) > 60 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
 		local root = CreateFrame("Frame", "ElvUI_PrimeProfessions", SpellBookFrame)
 		root:SetPoint("TOPLEFT", SpellBookFrame, "TOPLEFT", 0, 0)
 		root:SetSize(BOOK_W, BOOK_H)
-		root:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 12)
+		root:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 3)
 		root:EnableMouse(true)
 		root:Hide()
 
@@ -530,7 +630,9 @@ local function LoadPrimeProfessions()
 
 		local closeBtn = CreateFrame("Button", nil, root, "UIPanelCloseButton")
 		S:HandleCloseButton(closeBtn, root)
-		closeBtn:SetScript("OnClick", function() HideUIPanel(SpellBookFrame) end)
+		closeBtn:SetScript("OnClick", function()
+			if InCombatLockdown() then SpellBookFrame:Hide() else HideUIPanel(SpellBookFrame) end
+		end)
 
 		local toolbarLine = root:CreateTexture(nil, "ARTWORK")
 		toolbarLine:SetPoint("TOPLEFT", root, "TOPLEFT", 1, -62)
@@ -561,10 +663,6 @@ local function LoadPrimeProfessions()
 			tab.modeKey = modeKey
 
 			tab:SetScript("OnClick", function()
-				if InCombatLockdown() then
-					UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-					return
-				end
 				PlaySound("igCharacterInfoTab")
 				state.mode = modeKey
 				state.history = {}
@@ -584,10 +682,6 @@ local function LoadPrimeProfessions()
 		local sfs = sortBtn:GetFontString()
 		if sfs and sfs.FontTemplate then sfs:FontTemplate(nil, 11) end
 		sortBtn:SetScript("OnClick", function()
-			if InCombatLockdown() then
-				UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1.0, 0.1, 0.1, 1.0)
-				return
-			end
 			PlaySound("igMainMenuOptionCheckBoxOn")
 			state.sortLearned = not state.sortLearned
 			UpdateView()
@@ -639,7 +733,7 @@ local function LoadPrimeProfessions()
 				clearBtn:Show()
 				state.query = FoldCase(raw:match("^%s*(.-)%s*$") or "")
 			end
-			if not InCombatLockdown() then UpdateView() end
+			UpdateView()
 		end)
 		searchBox:SetScript("OnEscapePressed", function(self)
 			if (self:GetText() or "") ~= "" then self:SetText("") else self:ClearFocus() end
@@ -648,6 +742,7 @@ local function LoadPrimeProfessions()
 
 		root:SetScript("OnMouseDown", function()
 			if searchBox:HasFocus() then searchBox:ClearFocus() end
+			ScheduleProfLevelSync()
 		end)
 
 		-- Заголовки секций («Основные» и «Вспомогательные»)
@@ -684,7 +779,7 @@ local function LoadPrimeProfessions()
 			card:SetBackdropColor(0.09, 0.09, 0.09, 0.74)
 			card:Hide()
 
-			local main = CreateFrame("Button", "ElvUI_PrimeProfCard"..i, card, "SecureActionButtonTemplate")
+			local main = CreateFrame("Button", "ElvUI_PrimeProfCard"..i, card)
 			main:SetAllPoints(card)
 			main:RegisterForClicks("LeftButtonUp")
 			main:RegisterForDrag("LeftButton")
@@ -716,10 +811,10 @@ local function LoadPrimeProfessions()
 			card.bar:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 6, 5)
 			card.bar:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -6, 5)
 
-			local extra = CreateFrame("Button", "ElvUI_PrimeProfExtra"..i, card, "SecureActionButtonTemplate")
+			local extra = CreateFrame("Button", "ElvUI_PrimeProfExtra"..i, card)
 			extra:SetSize(22, 22)
 			extra:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -6, 19)
-			extra:SetFrameLevel(main:GetFrameLevel() + 4)
+			extra:SetFrameLevel(main:GetFrameLevel() + 3)
 			extra:SetTemplate("Default")
 			extra:RegisterForClicks("LeftButtonUp")
 			extra:RegisterForDrag("LeftButton")
@@ -730,6 +825,9 @@ local function LoadPrimeProfessions()
 			extra:Hide()
 
 			main:SetScript("OnEnter", function(self)
+				if self._elvSecBtn and self.spellName and not InCombatLockdown() and self._elvSecBtn:GetFrameLevel() <= self:GetFrameLevel() then
+					SyncProfSecureLevels()
+				end
 				card:SetBackdropColor(0.16, 0.16, 0.16, 0.90)
 				card:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
 				ShowProfTooltip(self, self.prof, self.spellID)
@@ -744,13 +842,16 @@ local function LoadPrimeProfessions()
 					PickupSpell(self.spellName)
 				end
 			end)
-			main:SetScript("PostClick", function(self)
+			main:SetScript("OnClick", function(self)
 				if not self.spellID and self.prof then
 					OpenGuideFor(self.prof.id, false)
 				end
 			end)
 
 			extra:SetScript("OnEnter", function(self)
+				if self._elvSecBtn and self.spellName and not InCombatLockdown() and self._elvSecBtn:GetFrameLevel() <= self:GetFrameLevel() then
+					SyncProfSecureLevels()
+				end
 				self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
 				ShowProfTooltip(self, self.prof, self.spellID, self.fallbackHint)
 			end)
@@ -866,7 +967,7 @@ local function LoadPrimeProfessions()
 		detail.bar:SetPoint("TOPRIGHT", detail, "TOPRIGHT", -12, -54)
 
 		-- Иконка профессии справа (кликабельная, можно перетащить на панель)
-		local bigBtn = CreateFrame("Button", "ElvUI_PrimeProfGuideIcon", detail, "SecureActionButtonTemplate")
+		local bigBtn = CreateFrame("Button", "ElvUI_PrimeProfGuideIcon", detail)
 		bigBtn:SetSize(56, 56)
 		bigBtn:SetPoint("TOPRIGHT", detail, "TOPRIGHT", -14, -74)
 		bigBtn:SetTemplate("Default")
@@ -877,6 +978,9 @@ local function LoadPrimeProfessions()
 		bigBtn.icon:SetPoint("BOTTOMRIGHT", -1, 1)
 		bigBtn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		bigBtn:SetScript("OnEnter", function(self)
+			if self._elvSecBtn and self.spellName and not InCombatLockdown() and self._elvSecBtn:GetFrameLevel() <= self:GetFrameLevel() then
+				SyncProfSecureLevels()
+			end
 			self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
 			ShowProfTooltip(self, self.prof, self.spellID)
 		end)
@@ -953,7 +1057,7 @@ local function LoadPrimeProfessions()
 		if detail.body.SetWordWrap then detail.body:SetWordWrap(true) end
 		if detail.body.SetSpacing then detail.body:SetSpacing(2) end
 
-		local extraBtn = CreateFrame("Button", "ElvUI_PrimeProfGuideExtra", detail, "SecureActionButtonTemplate")
+		local extraBtn = CreateFrame("Button", "ElvUI_PrimeProfGuideExtra", detail)
 		extraBtn:SetSize(32, 32)
 		extraBtn:SetPoint("TOPLEFT", detail, "TOPLEFT", 12, -234)
 		extraBtn:SetTemplate("Default")
@@ -964,6 +1068,9 @@ local function LoadPrimeProfessions()
 		extraBtn.icon:SetPoint("BOTTOMRIGHT", -1, 1)
 		extraBtn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		extraBtn:SetScript("OnEnter", function(self)
+			if self._elvSecBtn and self.spellName and not InCombatLockdown() and self._elvSecBtn:GetFrameLevel() <= self:GetFrameLevel() then
+				SyncProfSecureLevels()
+			end
 			self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
 			ShowProfTooltip(self, self.prof, self.spellID, self.fallbackHint)
 		end)
@@ -1149,7 +1256,7 @@ local function LoadPrimeProfessions()
 				f:SetPoint("TOPLEFT", targetFrame, "TOPLEFT", x, -y)
 				f:SetSize(w, h)
 				f:SetAlpha(1)
-				f:SetFrameLevel(targetFrame:GetFrameLevel() + 8)
+				f:SetFrameLevel(targetFrame:GetFrameLevel() + 5)
 			else
 				f:SetAlpha(0)
 			end
@@ -1172,6 +1279,7 @@ local function LoadPrimeProfessions()
 
 	local function DeactivatePrimeProfessions()
 		if not ui then return end
+		HideAllProfSecure()
 		ui.root:Hide()
 		if state.active then
 			state.active = false
@@ -1194,7 +1302,13 @@ local function LoadPrimeProfessions()
 			return
 		end
 		if not ui then BuildUI() end
-		if InCombatLockdown() then return end
+		if not InCombatLockdown() and (SpellBookFrame:GetFrameLevel() or 0) > 70 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
+		HideAllProfSecure()
 
 		ReadSkills()
 
@@ -1205,6 +1319,9 @@ local function LoadPrimeProfessions()
 		ui.root:EnableMouse(true)
 		ui.root:SetSize(BOOK_W, BOOK_H)
 		ui.root:Show()
+		if S.SetUIPanelWindowInfo and not InCombatLockdown() then
+			S:SetUIPanelWindowInfo(SpellBookFrame, "width", BOOK_W, 0, true)
+		end
 		if SpellBookFrame.backdrop then
 			SpellBookFrame.backdrop:ClearAllPoints()
 			SpellBookFrame.backdrop:SetAllPoints(ui.root)
@@ -1306,8 +1423,6 @@ local function LoadPrimeProfessions()
 				card:SetSize(cardW, cardH)
 
 				card.main.prof = p
-				BindSecureSpell(card.main, p.cast)
-
 				card.icon:SetTexture(p.icon)
 				card.icon:SetDesaturated(not p.known)
 				card.icon:SetAlpha(p.known and 1 or 0.55)
@@ -1326,21 +1441,24 @@ local function LoadPrimeProfessions()
 				card.score:SetText(ScoreText(p))
 				UpdateProfBar(card.bar, p)
 
+				card:Show()
+				BindSecureSpell(card.main, p.cast, true, 2)
+
 				local hasExtra = (p.second ~= nil) or (p.disperse and p.known)
 				if hasExtra and p.extra then
 					local exSpell = p.second or p.extra
 					card.extra.prof = p
 					card.extra.fallbackHint = p.other or p.extraName
-					BindSecureSpell(card.extra, p.second)
 					local exTex = GetSpellInfo and select(3, GetSpellInfo(exSpell))
 					card.extra.icon:SetTexture(exTex or p.icon)
 					card.extra.icon:SetDesaturated(not p.second)
 					card.extra:Show()
+					BindSecureSpell(card.extra, p.second, true, 2)
 				else
 					card.extra:Hide()
+					BindSecureSpell(card.extra, nil, false, 2)
 				end
 
-				card:Show()
 				if p.disperse then
 					PlaceDisperseControls(p, card, false)
 				end
@@ -1480,9 +1598,9 @@ local function LoadPrimeProfessions()
 			UpdateProfBar(d.bar, selectedProf)
 
 			d.bigBtn.prof = selectedProf
-			BindSecureSpell(d.bigBtn, selectedProf.cast)
 			d.bigBtn.icon:SetTexture(selectedProf.icon)
 			d.bigBtn.icon:SetDesaturated(not selectedProf.known)
+			BindSecureSpell(d.bigBtn, selectedProf.cast, true, 2)
 
 			d.matVal:SetText(note[1] or "—")
 			d.resVal:SetText(note[2] or "—")
@@ -1496,11 +1614,11 @@ local function LoadPrimeProfessions()
 				local exSpell = selectedProf.second or selectedProf.extra
 				d.extraBtn.prof = selectedProf
 				d.extraBtn.fallbackHint = selectedProf.other or selectedProf.extraName
-				BindSecureSpell(d.extraBtn, selectedProf.second)
 				local exTex = GetSpellInfo and select(3, GetSpellInfo(exSpell))
 				d.extraBtn.icon:SetTexture(exTex or selectedProf.icon)
 				d.extraBtn.icon:SetDesaturated(not selectedProf.second)
 				d.extraBtn:Show()
+				BindSecureSpell(d.extraBtn, selectedProf.second, true, 2)
 
 				d.tipHit:ClearAllPoints()
 				d.tipHit:SetPoint("TOPLEFT", d, "TOPLEFT", 52, -228)
@@ -1604,6 +1722,7 @@ local function LoadPrimeProfessions()
 
 	SpellBookFrame:HookScript("OnShow", ScheduleUpdate)
 	SpellBookFrame:HookScript("OnHide", DeactivatePrimeProfessions)
+	SpellBookFrame:HookScript("OnMouseDown", ScheduleProfLevelSync)
 	SpellBookProfessionFrame:HookScript("OnShow", ScheduleUpdate)
 	SpellBookProfessionFrame:HookScript("OnHide", DeactivatePrimeProfessions)
 
@@ -1638,7 +1757,15 @@ local function LoadPrimeProfessions()
 	ev:RegisterEvent("SKILL_LINES_CHANGED")
 	ev:RegisterEvent("SPELLS_CHANGED")
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-	ev:SetScript("OnEvent", function()
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_REGEN_ENABLED" then
+			if not SpellBookFrame or not SpellBookFrame:IsShown() or not ShouldShowPrimeProfessions() then
+				HideAllProfSecure()
+				return
+			end
+			ScheduleUpdate()
+			return
+		end
 		if SpellBookFrame and SpellBookFrame:IsShown() then
 			ScheduleUpdate()
 		end

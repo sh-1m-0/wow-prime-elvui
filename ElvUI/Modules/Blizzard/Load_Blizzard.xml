@@ -10,4 +10,5 @@
 	<Script file="CaptureBar.lua"/>
 	<Script file="MoveFrames.lua"/>
 	<Script file="TalentLinks.lua"/>
+	<Script file="PerkLinks.lua"/>
 </Ui>

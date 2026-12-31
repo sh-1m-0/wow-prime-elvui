@@ -5,6 +5,7 @@ G.general = {
 	UIScale = 0.7111111111111111,
 	version = 16.04,
 	versionCheck = true,
+	primeTelemetry = true,
 	locale = "auto",
 	eyefinity = false,
 	ignoreScalePopup = false,

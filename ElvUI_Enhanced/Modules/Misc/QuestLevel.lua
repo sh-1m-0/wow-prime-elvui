@@ -19,7 +19,7 @@ local function ShowLevel()
 		if questIndex <= numEntries then
 			title, level, _, _, isHeader = GetQuestLogTitle(questIndex)
 
-			if not isHeader then
+			if not isHeader and title and level then
 				if questLogTitle.groupMates:IsShown() then
 					questLogTitle.groupMates:Hide()
 					questLogTitle:SetFormattedText("|cff4F8CC9%s|r[%d] %s", questLogTitle.groupMates:GetText() or "", level, title)

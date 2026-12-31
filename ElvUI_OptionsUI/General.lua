@@ -111,6 +111,20 @@ E.Options.args.general = {
 					name = L["Log Taints"],
 					desc = L["Send ADDON_ACTION_BLOCKED errors to the Lua Error frame. These errors are less important in most cases and will not effect your game performance. Also a lot of these errors cannot be fixed. Please only report these errors if you notice a Defect in gameplay."]
 				},
+				primeTelemetry = {
+					order = 8.1,
+					type = "toggle",
+					name = L["Collect Statistics & Errors (WoW Prime)"],
+					desc = L["PRIME_TELEMETRY_DESC"],
+					get = function() return E.global.general.primeTelemetry ~= false end,
+					set = function(_, value)
+						E.global.general.primeTelemetry = value
+						local PT = E:GetModule("PrimeTelemetry", true)
+						if PT and PT.OnTelemetrySettingChanged then
+							PT:OnTelemetrySettingChanged(value)
+						end
+					end
+				},
 				bottomPanel = {
 					order = 9,
 					type = "toggle",

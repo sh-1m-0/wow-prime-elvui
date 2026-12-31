@@ -212,7 +212,7 @@ local function LoadPrimeRetinue()
 	local function SkinRetinueFrame()
 		local f = _G.PrimeRetinueFrame
 		if not f or not f:IsShown() then return end
-		if InCombatLockdown() then return end
+		local inCombat = InCombatLockdown()
 
 		if f.GetBackdrop and f:GetBackdrop() and f.SetBackdrop then
 			f:SetBackdrop(nil)
@@ -225,12 +225,21 @@ local function LoadPrimeRetinue()
 			end
 		end
 
+		if not inCombat and (SpellBookFrame:GetFrameLevel() or 0) > 70 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
 		f:SetAlpha(1)
 		f:EnableMouse(true)
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", SpellBookFrame, "TOPLEFT", 0, 0)
 		f:SetSize(BOOK_W, BOOK_H)
-		f:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 25)
+		f:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 3)
+		if S.SetUIPanelWindowInfo and not inCombat then
+			S:SetUIPanelWindowInfo(SpellBookFrame, "width", BOOK_W, 0, true)
+		end
 
 		if SpellBookFrame.backdrop then
 			SpellBookFrame.backdrop:ClearAllPoints()
@@ -242,9 +251,14 @@ local function LoadPrimeRetinue()
 			firstTab:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, -30)
 		end
 		if SpellBookFrame.TitleText then SpellBookFrame.TitleText:SetAlpha(0) end
-		if SpellBookCloseButton then SpellBookCloseButton:SetAlpha(0); SpellBookCloseButton:EnableMouse(false) end
-		if SpellBookPrevPageButton then SpellBookPrevPageButton:Hide() end
-		if SpellBookNextPageButton then SpellBookNextPageButton:Hide() end
+		if SpellBookCloseButton then
+			SpellBookCloseButton:SetAlpha(0)
+			if not inCombat then SpellBookCloseButton:EnableMouse(false) end
+		end
+		if not inCombat then
+			if SpellBookPrevPageButton then SpellBookPrevPageButton:Hide() end
+			if SpellBookNextPageButton then SpellBookNextPageButton:Hide() end
+		end
 		if SpellBookPageText then SpellBookPageText:SetAlpha(0) end
 
 		local paper, content = f:GetChildren()
@@ -481,7 +495,7 @@ local function LoadPrimeRetinue()
 			local gearBtn = CreateFrame("Button", nil, chrome, "UIPanelButtonTemplate")
 			gearBtn:SetSize(22, 22)
 			gearBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -35)
-			gearBtn:SetFrameLevel(chrome:GetFrameLevel() + 10)
+			gearBtn:SetFrameLevel(chrome:GetFrameLevel() + 3)
 			S:HandleButton(gearBtn)
 			local gearIcon = gearBtn:CreateTexture(nil, "OVERLAY")
 			gearIcon:SetSize(14, 14)
