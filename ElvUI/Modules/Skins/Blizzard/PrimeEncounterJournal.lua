@@ -12,18 +12,17 @@ local hooksecurefunc = hooksecurefunc
 --WoW API
 local CreateFrame = CreateFrame
 
-local function SkinEJPrimeBtn(btn, isPrimary)
+local function SkinEJPrimeBtn(btn, isPrimary, keepTex)
 	if not btn or btn._elvEJPrimeBtn then return end
 	btn._elvEJPrimeBtn = true
 	if btn.SetNormalTexture then btn:SetNormalTexture("") end
 	if btn.SetPushedTexture then btn:SetPushedTexture("") end
 	if btn.SetHighlightTexture then btn:SetHighlightTexture("") end
 	if btn.SetDisabledTexture then btn:SetDisabledTexture("") end
-	if btn.StripTextures then btn:StripTextures(true) end
 	if btn.GetNumRegions then
 		for i = 1, btn:GetNumRegions() do
 			local r = select(i, btn:GetRegions())
-			if r and r:IsObjectType("Texture") then
+			if r and r:IsObjectType("Texture") and r ~= keepTex then
 				PS.KillTexture(r)
 			end
 		end
@@ -84,12 +83,57 @@ local function SyncTierTabs()
 		_G.EncounterJournalInstanceSelectRaidTab,
 		_G.EncounterJournalInstanceSelectLootJournalTab,
 	}
+	local selectedId = (_G.EncounterJournal and _G.EncounterJournal.selectedTab)
+		or (_G.EncounterJournalInstanceSelect and _G.EncounterJournalInstanceSelect.selectedTab)
+	local anyKnownActive = false
 	for _, tab in ipairs(tabs) do
 		if tab and tab._elvEJTierTab then
-			-- Normalize height so active RaidTab doesn't jump taller than DungeonTab
+			local isSelTex = (tab._elvSelRef and tab._elvSelRef:IsShown()) or (tab.selectedGlow and tab.selectedGlow:IsShown())
+			if isSelTex or (selectedId and tab.GetID and tab:GetID() == selectedId) then
+				anyKnownActive = true
+				break
+			end
+		end
+	end
+	for _, tab in ipairs(tabs) do
+		if tab and tab._elvEJTierTab then
+			-- Keep height & label centered even when Blizzard disables/selects the tab
 			tab:SetHeight(28)
-			local isAct = (tab._elvSelRef and tab._elvSelRef:IsShown()) or (tab.IsEnabled and not tab:IsEnabled()) or false
-			PS.SetPrimeToggleState(tab, isAct)
+			tab:SetAlpha(1)
+			if tab.grayBox then
+				tab.grayBox:Hide()
+				tab.grayBox:SetAlpha(0)
+			end
+			local fs = tab:GetFontString()
+			if fs then
+				fs:ClearAllPoints()
+				fs:Point("CENTER", tab, "CENTER", 0, 1)
+			end
+			local isEnabled = not tab.IsEnabled or (tab:IsEnabled() ~= false and tab:IsEnabled() ~= 0)
+			local isSelTex = (tab._elvSelRef and tab._elvSelRef:IsShown()) or (tab.selectedGlow and tab.selectedGlow:IsShown())
+			local isAct = isSelTex or (selectedId and tab.GetID and tab:GetID() == selectedId) or false
+			if not anyKnownActive and isEnabled and fs and fs.GetTextColor then
+				local r, g, b = fs:GetTextColor()
+				if r and g and b and r > 0.90 and g > 0.70 and b < 0.35 then
+					isAct = true
+				end
+			end
+			if not isEnabled and not isAct then
+				tab._elvToggleActive = false
+				tab:SetBackdropColor(0.08, 0.08, 0.08, 0.92)
+				tab:SetBackdropBorderColor(0.20, 0.20, 0.20, 0.85)
+				if tab._elvActiveBar then tab._elvActiveBar:Hide() end
+				if fs then fs:SetTextColor(0.42, 0.42, 0.42) end
+			else
+				PS.SetPrimeToggleState(tab, isAct)
+				if fs then
+					if isAct then
+						fs:SetTextColor(1, 0.82, 0)
+					else
+						fs:SetTextColor(0.92, 0.92, 0.92)
+					end
+				end
+			end
 		end
 	end
 end
@@ -125,7 +169,12 @@ local function SkinInstanceButtons(EJ)
 
 	local function SkinOne(btn)
 		if not btn or btn.isSkinned then return end
-		btn:StripTextures()
+		for rIdx = 1, btn:GetNumRegions() do
+			local r = select(rIdx, btn:GetRegions())
+			if r and r:IsObjectType("Texture") and r ~= btn.bgImage then
+				PS.KillTexture(r)
+			end
+		end
 		btn:SetTemplate("Default")
 		btn:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
 		btn:SetBackdropBorderColor(0.28, 0.28, 0.28, 0.95)
@@ -136,7 +185,15 @@ local function SkinInstanceButtons(EJ)
 			btn.bgImage:SetTexCoord(0.08, 0.6, 0.08, 0.6)
 			btn.bgImage:SetDrawLayer("BORDER")
 		end
+		if not btn._elvVignette then
+			local vig = btn:CreateTexture(nil, "ARTWORK")
+			vig:SetInside(btn, 1, 1)
+			vig:SetTexture(E.media.blankTex)
+			vig:SetVertexColor(0, 0, 0, 0.28)
+			btn._elvVignette = vig
+		end
 		if btn.name then
+			btn.name:SetDrawLayer("OVERLAY")
 			btn.name:SetTextColor(1, 0.96, 0.86)
 		end
 		if btn.Unavailable and btn.Unavailable.Text and btn.Unavailable.Text.FontTemplate then
@@ -145,9 +202,11 @@ local function SkinInstanceButtons(EJ)
 
 		btn:HookScript("OnEnter", function(self)
 			self:SetBackdropBorderColor(1, 0.82, 0, 1)
+			if self._elvVignette then self._elvVignette:SetVertexColor(0, 0, 0, 0.08) end
 		end)
 		btn:HookScript("OnLeave", function(self)
 			self:SetBackdropBorderColor(0.28, 0.28, 0.28, 0.95)
+			if self._elvVignette then self._elvVignette:SetVertexColor(0, 0, 0, 0.28) end
 		end)
 		btn.isSkinned = true
 	end
@@ -167,7 +226,12 @@ local function SkinBossButtons()
 	local bossButton = _G["EncounterJournalBossButton" .. bossIndex]
 	while bossButton do
 		if not bossButton.isSkinned then
-			bossButton:StripTextures()
+			for rIdx = 1, bossButton:GetNumRegions() do
+				local r = select(rIdx, bossButton:GetRegions())
+				if r and r:IsObjectType("Texture") and r ~= bossButton.creature then
+					PS.KillTexture(r)
+				end
+			end
 			bossButton:SetTemplate("Default")
 			bossButton:SetBackdropColor(unpack(PS.COL_CARD_BG))
 			bossButton:SetBackdropBorderColor(0.26, 0.26, 0.26, 0.90)
@@ -270,7 +334,7 @@ local function SkinEncounterJournal(EJ)
 		_G.EncounterJournalTitleText:SetTextColor(1, 0.82, 0)
 	end
 
-	-- SearchBox + preview
+	-- SearchBox + preview dropdown (raised to DIALOG so it never bleeds behind TierDropDown, icons preserved!)
 	local sb = EJ.searchBox or _G.EncounterJournalSearchBox
 	if sb then
 		S:HandleEditBox(sb)
@@ -279,22 +343,51 @@ local function SkinEncounterJournal(EJ)
 		if preview then
 			preview:StripTextures()
 			preview:SetTemplate("Transparent")
+			preview:SetBackdropColor(0.06, 0.06, 0.06, 0.98)
+			preview:SetBackdropBorderColor(0.85, 0.68, 0.22, 0.65)
+			preview:SetFrameStrata("DIALOG")
+			preview:SetFrameLevel(30)
 		end
 
+		local firstBtn
 		for i = 1, 5 do
 			local button = sb["sbutton" .. i] or _G["EncounterJournalSearchBoxSearchButton" .. i]
 			if button then
-				SkinEJPrimeBtn(button, false)
 				local ic = button.icon or _G["EncounterJournalSearchBoxSearchButton" .. i .. "Icon"]
-				if ic then ic:SetTexCoord(unpack(E.TexCoords)) end
+				SkinEJPrimeBtn(button, false, ic)
+				button:SetFrameStrata("DIALOG")
+				button:SetFrameLevel(32)
+				button:SetBackdropColor(0.08, 0.08, 0.08, 0.97)
+				if ic then
+					ic:SetDrawLayer("ARTWORK")
+					ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+					ic:SetAlpha(1)
+					ic:Show()
+					if not button._elvIconFrame then
+						local ih = CreateFrame("Frame", nil, button)
+						ih:SetOutside(ic, 1, 1)
+						ih:SetTemplate("Default")
+						ih:SetBackdropColor(0, 0, 0, 0)
+						ih:SetBackdropBorderColor(0.32, 0.32, 0.32, 0.95)
+						ih:SetFrameLevel(button:GetFrameLevel() + 1)
+						button._elvIconFrame = ih
+					end
+				end
 				local icf = _G["EncounterJournalSearchBoxSearchButton" .. i .. "IconFrame"]
 				if icf then icf:Hide() end
-				if i ~= 1 then
+				if i == 1 then
+					firstBtn = button
+					if preview then
+						button:ClearAllPoints()
+						button:Point("TOPLEFT", preview, "TOPLEFT", 2, -2)
+						button:Point("TOPRIGHT", preview, "TOPRIGHT", -2, -2)
+					end
+				else
 					local prev = sb["sbutton" .. (i - 1)] or _G["EncounterJournalSearchBoxSearchButton" .. (i - 1)]
 					if prev then
 						button:ClearAllPoints()
-						button:Point("TOPLEFT", prev, "BOTTOMLEFT", 0, -E.Border)
-						button:Point("TOPRIGHT", prev, "BOTTOMRIGHT", 0, -E.Border)
+						button:Point("TOPLEFT", prev, "BOTTOMLEFT", 0, -1)
+						button:Point("TOPRIGHT", prev, "BOTTOMRIGHT", 0, -1)
 					end
 				end
 			end
@@ -302,25 +395,64 @@ local function SkinEncounterJournal(EJ)
 
 		local showAll = sb.showAllResults or _G.EncounterJournalSearchBoxShowALL
 		if showAll then
-			SkinEJPrimeBtn(showAll, false)
-			local btn5 = sb.sbutton5 or _G.EncounterJournalSearchBoxSearchButton5
+			SkinEJPrimeBtn(showAll, true)
+			showAll:SetFrameStrata("DIALOG")
+			showAll:SetFrameLevel(32)
+			local btn5 = sb.sbutton5 or _G.EncounterJournalSearchBoxSearchButton5 or firstBtn
 			if btn5 then
 				showAll:ClearAllPoints()
-				showAll:Point("TOP", btn5, "BOTTOM", 0, -E.Border)
+				showAll:Point("TOPLEFT", btn5, "BOTTOMLEFT", 0, -2)
+				showAll:Point("TOPRIGHT", btn5, "BOTTOMRIGHT", 0, -2)
 			end
 		end
 	end
 
-	-- SearchResults
+	-- SearchResults popup
 	local sr = EJ.searchResults or _G.EncounterJournalSearchResults
 	if sr then
 		sr:StripTextures()
 		sr:CreateBackdrop("Transparent")
+		if sr.backdrop then sr.backdrop:SetBackdropColor(0.06, 0.06, 0.06, 0.97) end
+		sr:SetFrameStrata("DIALOG")
+		sr:SetFrameLevel(35)
 		if _G.EncounterJournalSearchResultsCloseButton then
 			S:HandleCloseButton(_G.EncounterJournalSearchResultsCloseButton)
 		end
 		local srBar = (sr.scrollFrame and sr.scrollFrame.scrollBar) or _G.EncounterJournalSearchResultsScrollFrameScrollBar
 		if srBar then PS.SkinScrollBarSafe(srBar) end
+
+		local function SkinSearchResultRows()
+			local btns = sr.scrollFrame and sr.scrollFrame.buttons
+			local count = btns and #btns or 12
+			for i = 1, count do
+				local row = (btns and btns[i]) or _G["EncounterJournalSearchResultsScrollFrameButton" .. i]
+				if row and not row._elvEJSRRow then
+					row._elvEJSRRow = true
+					local ic = row.icon or _G["EncounterJournalSearchResultsScrollFrameButton" .. i .. "Icon"]
+					for rIdx = 1, row:GetNumRegions() do
+						local r = select(rIdx, row:GetRegions())
+						if r and r:IsObjectType("Texture") and r ~= ic then
+							PS.KillTexture(r)
+						end
+					end
+					row:SetTemplate("Default")
+					row:SetBackdropColor(unpack(PS.COL_CARD_BG))
+					row:SetBackdropBorderColor(0.24, 0.24, 0.24, 0.90)
+					PS.ApplyButtonHover(row)
+					if ic then
+						ic:SetDrawLayer("ARTWORK")
+						ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+						local ih = CreateFrame("Frame", nil, row)
+						ih:SetOutside(ic, 1, 1)
+						ih:SetTemplate("Default")
+						ih:SetBackdropColor(0, 0, 0, 0)
+						ih:SetFrameLevel(row:GetFrameLevel() + 1)
+					end
+				end
+			end
+		end
+		SkinSearchResultRows()
+		sr:HookScript("OnShow", SkinSearchResultRows)
 	end
 
 	-- NavBar (align flush left since portrait is removed; preserve AttuneParser bar inside)
@@ -363,6 +495,9 @@ local function SkinEncounterJournal(EJ)
 		local function SkinTierTab(tab)
 			if not tab or tab._elvEJTierTab then return end
 			tab._elvEJTierTab = true
+			tab._elvPrimeToggleBtn = true
+			tab._elvBaseBg = PS.COL_BTN_BG
+			tab._elvBaseBorder = { 0.28, 0.28, 0.28, 0.90 }
 			local nm = tab:GetName() or ""
 			local selRef = _G[nm .. "LeftSelect"]
 			tab._elvSelRef = selRef
@@ -374,9 +509,23 @@ local function SkinEncounterJournal(EJ)
 					if r ~= selRef then r:SetTexture(nil) end
 				end
 			end
+			if tab.SetNormalTexture then tab:SetNormalTexture("") end
+			if tab.SetPushedTexture then tab:SetPushedTexture("") end
+			if tab.SetDisabledTexture then tab:SetDisabledTexture("") end
+			if tab.SetHighlightTexture then tab:SetHighlightTexture("") end
+
 			for cIdx = 1, tab:GetNumChildren() do
 				local c = select(cIdx, tab:GetChildren())
-				if c and c:IsObjectType("Frame") then c:Hide() end
+				if c and c:IsObjectType("Frame") then
+					c:Hide()
+					c:SetAlpha(0)
+					c.Show = E.noop
+				end
+			end
+			if tab.grayBox then
+				tab.grayBox:Hide()
+				tab.grayBox:SetAlpha(0)
+				tab.grayBox.Show = E.noop
 			end
 
 			tab:SetHeight(28)
@@ -385,7 +534,27 @@ local function SkinEncounterJournal(EJ)
 			tab:SetBackdropColor(unpack(PS.COL_BTN_BG))
 			tab:SetBackdropBorderColor(0.28, 0.28, 0.28, 0.90)
 			PS.AddActiveBar(tab)
-			PS.ApplyButtonHover(tab)
+
+			tab:HookScript("OnEnter", function(self)
+				local en = not self.IsEnabled or (self:IsEnabled() ~= false and self:IsEnabled() ~= 0)
+				if en and not self._elvToggleActive then
+					self:SetBackdropColor(unpack(PS.COL_BTN_HOVER))
+					self:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
+				end
+			end)
+			tab:HookScript("OnLeave", function(self)
+				local en = not self.IsEnabled or (self:IsEnabled() ~= false and self:IsEnabled() ~= 0)
+				if self._elvToggleActive then
+					self:SetBackdropColor(unpack(PS.COL_ACTIVE_BG))
+					self:SetBackdropBorderColor(unpack(PS.COL_GOLD))
+				elseif not en then
+					self:SetBackdropColor(0.08, 0.08, 0.08, 0.92)
+					self:SetBackdropBorderColor(0.20, 0.20, 0.20, 0.85)
+				else
+					self:SetBackdropColor(unpack(PS.COL_BTN_BG))
+					self:SetBackdropBorderColor(0.28, 0.28, 0.28, 0.90)
+				end
+			end)
 
 			local fs = tab:GetFontString()
 			if fs then
@@ -394,6 +563,8 @@ local function SkinEncounterJournal(EJ)
 				fs:Point("CENTER", tab, "CENTER", 0, 1)
 			end
 			tab:HookScript("OnClick", SyncTierTabs)
+			tab:HookScript("OnEnable", SyncTierTabs)
+			tab:HookScript("OnDisable", SyncTierTabs)
 		end
 
 		local tSug = isel.suggestTab or _G.EncounterJournalInstanceSelectSuggestTab
@@ -744,11 +915,37 @@ local function SkinEncounterJournal(EJ)
 	SkinInfoHeaders()
 
 	-- Dynamic hooks
+	local function SkinAttuneBar()
+		for _, host in ipairs({ EJ, EJ.navBar or _G.EncounterJournalNavBar }) do
+			if host and host.GetNumChildren then
+				for i = 1, host:GetNumChildren() do
+					local c = select(i, host:GetChildren())
+					if c and c:IsObjectType("StatusBar") and not c._elvEJBar then
+						c._elvEJBar = true
+						c:SetStatusBarTexture(E.media.normTex)
+						if not c.backdrop then
+							c:CreateBackdrop("Default")
+							c.backdrop:SetBackdropColor(unpack(PS.COL_BAR_BG))
+						end
+					end
+				end
+			end
+		end
+	end
+	SkinAttuneBar()
+
 	EJ:HookScript("OnShow", function()
 		SyncTierTabs()
 		SyncSideTabs()
 		SkinNavBarDynamicButtons()
+		SkinAttuneBar()
 	end)
+	if type(_G.EJ_ContentTab_Select) == "function" then
+		hooksecurefunc("EJ_ContentTab_Select", SyncTierTabs)
+	end
+	if type(_G.EncounterJournal_TierDropDown_Select) == "function" then
+		hooksecurefunc("EncounterJournal_TierDropDown_Select", SyncTierTabs)
+	end
 	if type(_G.EncounterJournal_ListInstances) == "function" then
 		hooksecurefunc("EncounterJournal_ListInstances", function()
 			SkinInstanceButtons(EJ)

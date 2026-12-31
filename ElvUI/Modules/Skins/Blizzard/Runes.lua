@@ -284,7 +284,7 @@ S:AddCallbackForAddon('Blizzard_TalentUI', 'Runes_UlduarSecrets_AlwaysSkin_PerBu
 		b:SetFrameStrata(uld:GetFrameStrata() or 'MEDIUM')
 
 		local lvl = uld:GetFrameLevel() or 1
-		b:SetFrameLevel(lvl + 10)
+		b:SetFrameLevel(lvl + 3)
 
 		b:CreateBackdrop(ULD_SKIN.template or 'Transparent')
 		b.__Fill = b:CreateTexture(nil, 'BACKGROUND', nil, -8)
@@ -390,7 +390,7 @@ S:AddCallbackForAddon('Blizzard_TalentUI', 'Runes_UlduarSecrets_AlwaysSkin_PerBu
 			b:SetFrameStrata(uld:GetFrameStrata())
 		end
 		if b.SetFrameLevel then
-			b:SetFrameLevel(lvl + 30)
+			b:SetFrameLevel(lvl + 6)
 		end
 	end
 

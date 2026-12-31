@@ -580,6 +580,82 @@ local function SkinPearkAtlasFrame(frame)
 			end
 		end
 
+		local anchorLeft = helpBtn or absorbBtn or _G.PearkAtlasFrameCloseButton
+		local ru = GetLocale() == "ruRU"
+		local function tr(a, b) return ru and a or b end
+
+		if anchorLeft and not frame._elvCopyPerksBtn then
+			local copyBtn = CreateFrame("Button", "PearkElvUICopyBuildButton", frame)
+			copyBtn:Size(24, 24)
+			copyBtn:SetTemplate("Default")
+			copyBtn:SetBackdropColor(unpack(PS.COL_BTN_BG))
+			PS.ApplyButtonHover(copyBtn)
+			copyBtn:Point("RIGHT", anchorLeft, "LEFT", -6, 0)
+
+			copyBtn.tex = copyBtn:CreateTexture(nil, "ARTWORK")
+			copyBtn.tex:Size(16, 16)
+			copyBtn.tex:Point("CENTER", copyBtn, "CENTER", 0, 0)
+			copyBtn.tex:SetTexture([[Interface\AddOns\ElvUI\Media\Textures\copy]])
+			copyBtn.tex:SetVertexColor(0.85, 0.85, 0.85)
+
+			copyBtn:HookScript("OnEnter", function(self)
+				self.tex:SetVertexColor(1, 0.82, 0)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				GameTooltip:AddLine(tr("Экспорт / Импорт перков", "Export / Import Perks"), 1, 0.82, 0)
+				GameTooltip:AddLine(tr("Скопировать свои активные перки (Ctrl+C) или вставить чужой билд и применить.", "Copy your active perks (Ctrl+C) or paste a build to apply."), 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			copyBtn:HookScript("OnLeave", function(self)
+				self.tex:SetVertexColor(0.85, 0.85, 0.85)
+				if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+			end)
+			copyBtn:SetScript("OnClick", function()
+				if E.BuildPerkExportString and E.OpenPerkBuildPopup then
+					local code = E:BuildPerkExportString()
+					E:OpenPerkBuildPopup(code)
+				end
+			end)
+			frame._elvCopyPerksBtn = copyBtn
+
+			local linkBtn = CreateFrame("Button", "PearkElvUILinkBuildButton", frame)
+			linkBtn:Size(24, 24)
+			linkBtn:SetTemplate("Default")
+			linkBtn:SetBackdropColor(unpack(PS.COL_BTN_BG))
+			PS.ApplyButtonHover(linkBtn)
+			linkBtn:Point("RIGHT", copyBtn, "LEFT", -6, 0)
+
+			linkBtn.tex = linkBtn:CreateTexture(nil, "ARTWORK")
+			linkBtn.tex:Size(16, 16)
+			linkBtn.tex:Point("CENTER", linkBtn, "CENTER", 0, 0)
+			linkBtn.tex:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
+			linkBtn.tex:SetVertexColor(0.95, 0.82, 0.25)
+
+			linkBtn:HookScript("OnEnter", function(self)
+				self.tex:SetVertexColor(1, 1, 1)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				GameTooltip:AddLine(tr("Отправить ссылку на перки в чат", "Link Perk Build in Chat"), 1, 0.82, 0)
+				GameTooltip:AddLine(tr("Игроки с ElvUI увидят кликабельную ссылку и смогут посмотреть и применить ваши перки.", "ElvUI users see a clickable link to preview and apply your perks."), 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			linkBtn:HookScript("OnLeave", function(self)
+				self.tex:SetVertexColor(0.95, 0.82, 0.25)
+				if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+			end)
+			linkBtn:SetScript("OnClick", function()
+				if E.BuildPerkChatLink then
+					local chatLink = E:BuildPerkChatLink()
+					local eb = ChatEdit_ChooseBoxForSend and ChatEdit_ChooseBoxForSend()
+					if eb then
+						if not eb:IsShown() and ChatEdit_ActivateChat then
+							ChatEdit_ActivateChat(eb)
+						end
+						eb:Insert(chatLink)
+					end
+				end
+			end)
+			frame._elvLinkPerksBtn = linkBtn
+		end
+
 		local stepBtn = _G.PearkStepNotifyToggleButton
 		local notifyBtn = _G.PearkNotifyToggleButton
 		if stepBtn then

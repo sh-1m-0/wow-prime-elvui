@@ -743,8 +743,9 @@ local function LoadPrimeCompanions()
 	end
 
 	local function SetNativeCompanionWidgetsHidden(hidden)
+		local inCombat = InCombatLockdown()
 		if hidden then
-			if SpellBookCompanionsFrame and SpellBookCompanionsFrame:IsShown() then
+			if not inCombat and SpellBookCompanionsFrame and SpellBookCompanionsFrame:IsShown() then
 				SpellBookCompanionsFrame:Hide()
 			end
 			for i = 1, SpellBookFrame:GetNumChildren() do
@@ -757,24 +758,32 @@ local function LoadPrimeCompanions()
 						}
 					end
 					if child.SetAlpha then child:SetAlpha(0) end
-					if child.EnableMouse then child:EnableMouse(false) end
+					if not inCombat and child.EnableMouse then child:EnableMouse(false) end
 				end
 			end
 			if SpellBookFrame.TitleText then SpellBookFrame.TitleText:SetAlpha(0) end
-			if SpellBookCloseButton then SpellBookCloseButton:SetAlpha(0); SpellBookCloseButton:EnableMouse(false) end
-			if SpellBookPrevPageButton then SpellBookPrevPageButton:Hide() end
-			if SpellBookNextPageButton then SpellBookNextPageButton:Hide() end
+			if SpellBookCloseButton then
+				SpellBookCloseButton:SetAlpha(0)
+				if not inCombat then SpellBookCloseButton:EnableMouse(false) end
+			end
+			if not inCombat then
+				if SpellBookPrevPageButton then SpellBookPrevPageButton:Hide() end
+				if SpellBookNextPageButton then SpellBookNextPageButton:Hide() end
+			end
 			if SpellBookPageText then SpellBookPageText:SetAlpha(0) end
 		else
 			for child, saved in pairs(dimmedChildren) do
 				if child then
 					if child.SetAlpha then child:SetAlpha(saved.alpha or 1) end
-					if child.EnableMouse then child:EnableMouse(saved.mouse) end
+					if not inCombat and child.EnableMouse then child:EnableMouse(saved.mouse) end
 				end
-				dimmedChildren[child] = nil
+				if not inCombat then dimmedChildren[child] = nil end
 			end
 			if SpellBookFrame.TitleText then SpellBookFrame.TitleText:SetAlpha(1) end
-			if SpellBookCloseButton then SpellBookCloseButton:SetAlpha(1); SpellBookCloseButton:EnableMouse(true) end
+			if SpellBookCloseButton then
+				SpellBookCloseButton:SetAlpha(1)
+				if not inCombat then SpellBookCloseButton:EnableMouse(true) end
+			end
 			if SpellBookPageText then SpellBookPageText:SetAlpha(1) end
 		end
 	end
@@ -832,10 +841,16 @@ local function LoadPrimeCompanions()
 	end
 
 	local function BuildUI()
+		if not InCombatLockdown() and (SpellBookFrame:GetFrameLevel() or 0) > 60 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
 		local root = CreateFrame("Frame", "ElvUI_PrimeCompanions", SpellBookFrame)
 		root:SetPoint("TOPLEFT", SpellBookFrame, "TOPLEFT", 0, 0)
 		root:SetSize(BOOK_W, BOOK_H)
-		root:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 30)
+		root:SetFrameLevel(SpellBookFrame:GetFrameLevel() + 3)
 		root:EnableMouse(true)
 		root:Hide()
 
@@ -880,7 +895,9 @@ local function LoadPrimeCompanions()
 
 		local closeBtn = CreateFrame("Button", nil, root, "UIPanelCloseButton")
 		S:HandleCloseButton(closeBtn, root)
-		closeBtn:SetScript("OnClick", function() HideUIPanel(SpellBookFrame) end)
+		closeBtn:SetScript("OnClick", function()
+			if InCombatLockdown() then SpellBookFrame:Hide() else HideUIPanel(SpellBookFrame) end
+		end)
 
 		-- Полоса статистики + кнопка «Случайный транспорт/спутник»
 		local subLine = root:CreateTexture(nil, "ARTWORK")
@@ -955,7 +972,7 @@ local function LoadPrimeCompanions()
 		filterBtn:SetSize(74, 22)
 		filterBtn:SetPoint("TOPRIGHT", leftPane, "TOPRIGHT", 0, 0)
 		filterBtn:SetHitRectInsets(0, 0, 0, 0)
-		filterBtn:SetFrameLevel(leftPane:GetFrameLevel() + 5)
+		filterBtn:SetFrameLevel(leftPane:GetFrameLevel() + 2)
 		filterBtn:SetText(tr("Фильтр", "Filter"))
 		S:HandleButton(filterBtn)
 		local ffs = filterBtn:GetFontString()
@@ -964,7 +981,8 @@ local function LoadPrimeCompanions()
 		local filterMenu = CreateFrame("Frame", nil, root)
 		filterMenu:SetSize(172, 114)
 		filterMenu:SetPoint("TOPRIGHT", filterBtn, "BOTTOMRIGHT", 0, -4)
-		filterMenu:SetFrameLevel(root:GetFrameLevel() + 45)
+		filterMenu:SetFrameStrata("DIALOG")
+		filterMenu:SetFrameLevel(10)
 		filterMenu:SetTemplate("Transparent")
 		filterMenu:SetBackdropColor(0.06, 0.06, 0.06, 0.97)
 		filterMenu:EnableMouse(true)
@@ -2032,7 +2050,12 @@ local function LoadPrimeCompanions()
 			return
 		end
 		if not ui then BuildUI() end
-		if InCombatLockdown() then return end
+		if not InCombatLockdown() and (SpellBookFrame:GetFrameLevel() or 0) > 70 then
+			SpellBookFrame:SetFrameLevel(10)
+			if SpellBookFrame.backdrop then
+				SpellBookFrame.backdrop:SetFrameLevel(9)
+			end
+		end
 
 		local bt = SpellBookFrame.bookType
 		local isPet = (bt == BOOKTYPE_COMPANION)
@@ -2047,6 +2070,9 @@ local function LoadPrimeCompanions()
 		ui.root:EnableMouse(true)
 		ui.root:SetSize(BOOK_W, BOOK_H)
 		ui.root:Show()
+		if S.SetUIPanelWindowInfo and not InCombatLockdown() then
+			S:SetUIPanelWindowInfo(SpellBookFrame, "width", BOOK_W, 0, true)
+		end
 		if SpellBookFrame.backdrop then
 			SpellBookFrame.backdrop:ClearAllPoints()
 			SpellBookFrame.backdrop:SetAllPoints(ui.root)

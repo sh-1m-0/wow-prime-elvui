@@ -125,7 +125,7 @@ local function SkinPbgWindow(f, w, h, frameTex, inner, wide)
 		cb:SetScript("OnEnter", nil)
 		cb:SetScript("OnLeave", nil)
 		PS.SkinCloseBtn(cb, pane, -3, -2)
-		cb:SetFrameLevel(f.art and (f.art:GetFrameLevel() + 2) or (f:GetFrameLevel() + 22))
+		cb:SetFrameLevel(f.art and (f.art:GetFrameLevel() + 2) or (f:GetFrameLevel() + 5))
 	end
 end
 

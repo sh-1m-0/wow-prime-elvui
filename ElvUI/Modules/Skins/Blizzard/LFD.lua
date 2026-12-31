@@ -432,26 +432,60 @@ S:AddCallback("Skin_LFD", function()
 	GameTooltip:SetLFGDungeonReward(287, 1)
 --]]
 
+	local function getRewardTexture(button)
+		if not button then return end
+		if button.texture then return button.texture end
+
+		local name = button.GetName and button:GetName()
+		if name then
+			local tex = _G[name.."Texture"] or _G[name.."IconTexture"] or _G[name.."Icon"]
+			if tex then return tex end
+		end
+
+		local tex = button.Texture or button.icon or button.Icon
+		if tex then return tex end
+
+		if button.GetRegions then
+			local regions = { button:GetRegions() }
+			for i = 1, #regions do
+				local region = regions[i]
+				if region and region.IsObjectType and region:IsObjectType("Texture") and region:GetDrawLayer() == "ARTWORK" then
+					return region
+				end
+			end
+		end
+	end
+
 	local function skinLFDDungeonReadyDialogReward(button)
-		if button.isSkinned then return end
+		if not button or button.isSkinned then return end
 
 		button:Size(28)
 		button:SetTemplate("Default")
-		button.texture:SetInside()
-		button.texture:SetTexCoord(unpack(E.TexCoords))
+
+		local texture = getRewardTexture(button)
+		if texture then
+			texture:SetInside()
+			texture:SetTexCoord(unpack(E.TexCoords))
+		end
+
 		button:DisableDrawLayer("OVERLAY")
 
 		button.isSkinned = true
 	end
 
 	hooksecurefunc("LFDDungeonReadyDialogReward_SetMisc", function(button)
+		if not button then return end
 		skinLFDDungeonReadyDialogReward(button)
 
-		SetPortraitToTexture(button.texture, "")
-		button.texture:SetTexture("Interface\\Icons\\inv_misc_coin_02")
+		local texture = getRewardTexture(button)
+		if texture then
+			SetPortraitToTexture(texture, "")
+			texture:SetTexture("Interface\\Icons\\inv_misc_coin_02")
+		end
 	end)
 
 	hooksecurefunc("LFDDungeonReadyDialogReward_SetReward", function(button, dungeonID, rewardIndex)
+		if not button then return end
 		skinLFDDungeonReadyDialogReward(button)
 
 		local link = getLFGDungeonRewardLinkFix(dungeonID, rewardIndex)
@@ -462,10 +496,13 @@ S:AddCallback("Skin_LFD", function()
 			button:SetBackdropBorderColor(unpack(E.media.bordercolor))
 		end
 
-		local texturePath = button.texture:GetTexture()
-		if texturePath then
-			SetPortraitToTexture(button.texture, "")
-			button.texture:SetTexture(texturePath)
+		local texture = getRewardTexture(button)
+		if texture then
+			local texturePath = texture:GetTexture()
+			if texturePath then
+				SetPortraitToTexture(texture, "")
+				texture:SetTexture(texturePath)
+			end
 		end
 	end)
 end)

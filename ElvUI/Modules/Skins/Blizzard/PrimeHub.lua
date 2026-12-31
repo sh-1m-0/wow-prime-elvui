@@ -117,7 +117,7 @@ local function SkinPrimeHubCenter(F)
 
 	-- WoW Prime crest logo protruding cleanly above the top edge
 	local logoHolder = CreateFrame("Frame", nil, F)
-	logoHolder:SetFrameLevel(F:GetFrameLevel() + 28)
+	logoHolder:SetFrameLevel(F:GetFrameLevel() + 25)
 	logoHolder:Size(230, 115)
 	logoHolder:Point("CENTER", F, "TOP", 0, 14)
 	logoHolder:EnableMouse(false)

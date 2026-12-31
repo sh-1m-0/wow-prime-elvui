@@ -22,4 +22,5 @@
 	<Script file="ModuleCopy.lua"/>
 	<Script file="Tags.lua"/>
 	<Script file="SpecSwitcher.lua"/>
+	<Script file="PrimeTelemetry.lua"/>
 </Ui>

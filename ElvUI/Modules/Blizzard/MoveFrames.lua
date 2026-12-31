@@ -269,6 +269,96 @@ local function ApplyStoredPosition(frame)
 	frame:SetPoint(rec.point, UIParent, rec.relPoint, rec.x, rec.y)
 end
 
+local function RaiseFrameSafely(frame)
+	if not frame or InCombatLockdown() then return end
+	if frame.SetToplevel then frame:SetToplevel(true) end
+	if frame.GetFrameStrata and frame:GetFrameStrata() == "MEDIUM" and (frame:GetFrameLevel() or 0) > 70 then
+		frame:SetFrameLevel(10)
+		if frame.backdrop then frame.backdrop:SetFrameLevel(9) end
+	end
+	if frame.Raise then frame:Raise() end
+end
+
+local function GetVisualRect(frame)
+	if not frame or not frame.GetLeft then return nil end
+	local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+	if not (l and r and t and b) then return nil end
+	local bd = frame.backdrop
+	if bd and bd.IsShown and bd:IsShown() and bd.GetLeft then
+		local bl, br, bt, bb = bd:GetLeft(), bd:GetRight(), bd:GetTop(), bd:GetBottom()
+		if bl and br and bt and bb then
+			l, r, t, b = bl, br, bt, bb
+		end
+	end
+	local name = frame.GetName and frame:GetName()
+	if name == "GuildFrame" then
+		r = r + 36
+	end
+	return l, r, t, b
+end
+
+local antiOverlapLock = false
+local function SeparateOverlappingUIPanels(preferredFront)
+	if antiOverlapLock or InCombatLockdown() then return end
+	if not _G.UIPanelWindows or not UIParent or not UIParent.GetRight then return end
+
+	local active = {}
+	for frameName, info in pairs(_G.UIPanelWindows) do
+		if info and (info.area == "left" or info.area == "center")
+			and frameName ~= "WorldMapFrame"
+			and frameName ~= "GameMenuFrame"
+			and frameName ~= "DressUpFrame"
+		then
+			local f = _G[frameName]
+			if f and f.IsShown and f:IsShown() and not GetPositionRecord(f) then
+				local l, r, t, b = GetVisualRect(f)
+				if l and r and (r - l) > 80 then
+					active[#active + 1] = { frame = f, name = frameName, l = l, r = r, t = t, b = b, w = r - l }
+				end
+			end
+		end
+	end
+	if #active < 2 then return end
+
+	-- Put preferredFront (or narrower left-most panel) first so wide panels dock cleanly to its right
+	table.sort(active, function(a, b)
+		if a.frame == preferredFront then return true end
+		if b.frame == preferredFront then return false end
+		if math.abs(a.l - b.l) > 20 then return a.l < b.l end
+		return a.w < b.w
+	end)
+
+	local screenRight = UIParent:GetRight() or 1280
+	local screenTop = UIParent:GetTop() or 768
+	antiOverlapLock = true
+
+	local prev = active[1]
+	for i = 2, #active do
+		local cur = active[i]
+		local overlapsX = (cur.l < prev.r - 4) and (cur.r > prev.l + 4)
+		local overlapsY = (cur.b < prev.t - 4) and (cur.t > prev.b + 4)
+		if overlapsX and overlapsY then
+			local targetVisLeft = prev.r + 10
+			if targetVisLeft + cur.w <= screenRight - 8 then
+				local fl = cur.frame:GetLeft() or cur.l
+				local ft = cur.frame:GetTop() or cur.t
+				local insetL = cur.l - fl
+				local insetT = ft - cur.t
+				local newLeft = targetVisLeft - insetL
+				local newTopOffset = (prev.t + insetT) - screenTop
+				cur.frame:ClearAllPoints()
+				cur.frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", floor(newLeft + 0.5), floor(newTopOffset + 0.5))
+				cur.l, cur.r, cur.t, cur.b = GetVisualRect(cur.frame)
+			end
+		end
+		if cur.r and prev.r and cur.r > prev.r then
+			prev = cur
+		end
+	end
+
+	antiOverlapLock = false
+end
+
 local function ResetSingleFrame(frame, silent)
 	if not frame or not CanMoveFrame(frame) then return end
 	local name = frame.GetName and frame:GetName()
@@ -290,6 +380,7 @@ local function ResetSingleFrame(frame, silent)
 	elseif panelInfo and _G.UpdateUIPanelPositions then
 		if frame:IsShown() then
 			_G.UpdateUIPanelPositions(frame)
+			SeparateOverlappingUIPanels(frame)
 		end
 	elseif origPoints[frame] and #origPoints[frame] > 0 then
 		local fallbackParent = (frame.GetParent and frame:GetParent()) or UIParent
@@ -394,9 +485,13 @@ local function RegisterMovableFrame(frame)
 
 	if not registeredRoots[frame] then
 		registeredRoots[frame] = true
+		if frame.SetToplevel and not InCombatLockdown() then
+			frame:SetToplevel(true)
+		end
 		AttachDragHandle(frame, frame)
 		frame:HookScript("OnHide", OnHideHandler)
 		frame:HookScript("OnShow", function(self)
+			RaiseFrameSafely(self)
 			if IsEnabled() then
 				HookSubtree(self, self, 0)
 				ApplyStoredPosition(self)
@@ -405,6 +500,9 @@ local function RegisterMovableFrame(frame)
 						HookSubtree(self, self, 0)
 					end
 				end)
+			end
+			if not GetPositionRecord(self) then
+				SeparateOverlappingUIPanels(self)
 			end
 		end)
 	end
@@ -489,20 +587,28 @@ function B:InitializeMoveFrames()
 
 		if _G.ShowUIPanel then
 			hooksecurefunc("ShowUIPanel", function(frame)
-				if not IsEnabled() or not frame then return end
-				RegisterMovableFrame(frame)
-				ApplyStoredPosition(frame)
+				if not frame then return end
+				if IsEnabled() then
+					RegisterMovableFrame(frame)
+					ApplyStoredPosition(frame)
+				end
+				RaiseFrameSafely(frame)
+				if not GetPositionRecord(frame) then
+					SeparateOverlappingUIPanels(frame)
+				end
 			end)
 		end
 
 		if _G.UpdateUIPanelPositions then
-			hooksecurefunc("UpdateUIPanelPositions", function()
-				if not IsEnabled() then return end
-				for frame in pairs(registeredRoots) do
-					if frame:IsShown() and GetPositionRecord(frame) then
-						ApplyStoredPosition(frame)
+			hooksecurefunc("UpdateUIPanelPositions", function(currentFrame)
+				if IsEnabled() then
+					for frame in pairs(registeredRoots) do
+						if frame:IsShown() and GetPositionRecord(frame) then
+							ApplyStoredPosition(frame)
+						end
 					end
 				end
+				SeparateOverlappingUIPanels(currentFrame)
 			end)
 		end
 

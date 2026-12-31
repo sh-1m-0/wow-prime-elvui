@@ -482,7 +482,7 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 						local tw = (fs and fs:GetStringWidth()) or 50
 						local w = math.max(math.floor(tw + 16 + 0.5), 52)
 						tab:SetFrameStrata(ibook:GetFrameStrata() or "MEDIUM")
-						tab:SetFrameLevel(ibook:GetFrameLevel() + 10)
+						tab:SetFrameLevel(ibook:GetFrameLevel() + 2)
 						if tab.backdrop then tab.backdrop:SetFrameLevel(math.max(1, tab:GetFrameLevel() - 1)) end
 						tab:Size(w, 24)
 						tab:ClearAllPoints()
@@ -568,7 +568,8 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 			b = CreateFrame("Button", nil, colFrame)
 			colFrame.nodes[index] = b
 			b.tree = colFrame.tree
-			b:SetFrameLevel(colFrame:GetFrameLevel() + 4)
+			b:RegisterForClicks("LeftButtonUp")
+			b:SetFrameLevel(colFrame:GetFrameLevel() + 2)
 
 			b.rim = b:CreateTexture(nil, "BACKGROUND")
 			b.rim:SetAllPoints(b)
@@ -594,7 +595,7 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 			b.badge = CreateFrame("Frame", nil, b)
 			b.badge:SetSize(14, 13)
 			b.badge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
-			b.badge:SetFrameLevel(b:GetFrameLevel() + 3)
+			b.badge:SetFrameLevel(b:GetFrameLevel() + 1)
 
 			local badgeBg = b.badge:CreateTexture(nil, "BACKGROUND")
 			badgeBg:SetAllPoints(b.badge)
@@ -605,6 +606,15 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 			b.rank:FontTemplate(nil, 11, "OUTLINE")
 			b.rank:SetPoint("CENTER", b.badge, "CENTER", 0, 0)
 
+			b:SetScript("OnClick", function(self)
+				if not self.entry then return end
+				if IsModifiedClick("CHATLINK") and GetTalentLink and ChatEdit_InsertLink then
+					local link = GetTalentLink(self.tree, self.entry.id, true, false, self.group or 1)
+					if link then
+						ChatEdit_InsertLink(link)
+					end
+				end
+			end)
 			b:SetScript("OnEnter", tipInspectNode)
 			b:SetScript("OnLeave", hideTooltip)
 			b:SetScript("OnHide", hideTooltip)
@@ -701,7 +711,7 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 			local cap = CreateFrame("Frame", nil, p)
 			cap:SetPoint("TOPLEFT", 1, -1)
 			cap:SetSize(COL - 2, 33)
-			cap:SetFrameLevel(p:GetFrameLevel() + 5)
+			cap:SetFrameLevel(p:GetFrameLevel() + 3)
 
 			local capBg = cap:CreateTexture(nil, "BACKGROUND")
 			capBg:SetAllPoints(cap)
@@ -885,36 +895,24 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 		end
 
 		local function buildInspectBook()
+			if not InCombatLockdown() and (InspectFrame:GetFrameLevel() or 0) > 60 then
+				InspectFrame:SetFrameLevel(10)
+				if InspectFrame.backdrop then
+					InspectFrame.backdrop:SetFrameLevel(9)
+				end
+			end
 			ibook = CreateFrame("Frame", "ElvUI_WideInspectTalentFrame", InspectFrame)
 			ibook:SetSize(W, HGT - 40)
 			ibook:SetPoint("TOPLEFT", InspectFrame, "TOPLEFT", 11, -12)
 			ibook:SetFrameStrata(InspectFrame:GetFrameStrata() or "MEDIUM")
-			ibook:SetFrameLevel(InspectFrame:GetFrameLevel() + 25)
+			ibook:SetFrameLevel(InspectFrame:GetFrameLevel() + 3)
 			ibook:EnableMouse(true)
 			ibook:SetClampedToScreen(true)
 			ibook:SetTemplate("Transparent")
 			ibook:SetBackdropColor(0.05, 0.05, 0.05, 0.96)
 			ibook:Hide()
 
-			ibook:HookScript("OnMouseDown", function(_, btn)
-				if E.db and E.db.general and E.db.general.moveBlizzFrames and IsAltKeyDown() and not InCombatLockdown() then
-					if btn == "LeftButton" then
-						InspectFrame:SetMovable(true)
-						InspectFrame:SetClampedToScreen(true)
-						InspectFrame:StartMoving()
-					elseif btn == "RightButton" then
-						InspectFrame:StopMovingOrSizing()
-						if _G.UpdateUIPanelPositions then
-							_G.UpdateUIPanelPositions(InspectFrame)
-						end
-					end
-				end
-			end)
-			ibook:HookScript("OnMouseUp", function()
-				if not InCombatLockdown() and InspectFrame then
-					InspectFrame:StopMovingOrSizing()
-				end
-			end)
+			-- Перетаскивание Alt + ЛКМ / сброс Alt + ПКМ обрабатывается централизованно в MoveFrames.lua
 
 			ibook.title = ibook:CreateFontString(nil, "OVERLAY")
 			ibook.title:FontTemplate(nil, 13, "OUTLINE")
@@ -1000,6 +998,12 @@ S:AddCallbackForAddon("Blizzard_InspectUI", "Skin_Blizzard_InspectUI", function(
 			end
 
 			if not ibook then buildInspectBook() end
+			if not InCombatLockdown() and (InspectFrame:GetFrameLevel() or 0) > 70 then
+				InspectFrame:SetFrameLevel(10)
+				if InspectFrame.backdrop then
+					InspectFrame.backdrop:SetFrameLevel(9)
+				end
+			end
 
 			local group = GetActiveTalentGroup(true, false) or 1
 			local trees, depth = readInspectTrees(group)

@@ -216,7 +216,12 @@ local function LoadSkin()
 	end
 
 	GuildFrame:Width(TARGET_W)
-	if GuildFrame.SetAttribute then
+	if GuildFrame.SetToplevel then
+		GuildFrame:SetToplevel(true)
+	end
+	if S.SetUIPanelWindowInfo then
+		S:SetUIPanelWindowInfo(GuildFrame, "width", TARGET_W + 40, nil, true)
+	elseif GuildFrame.SetAttribute then
 		GuildFrame:SetAttribute("UIPanelLayout-width", TARGET_W + 40)
 	end
 

@@ -37,6 +37,9 @@ function B:Initialize()
 	self:MoveWatchFrame()
 	self:InitializeMoveFrames()
 	self:InitializeTalentLinks()
+	if self.InitializePerkLinks then
+		self:InitializePerkLinks()
+	end
 
 	self:RegisterEvent("ADDON_LOADED")
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", SetMapToCurrentZone)
